@@ -33,10 +33,12 @@ function initialContent(value: string): string | JSONContent {
 export function PatientNotesEditor({
   label = 'Notes',
   showLabel = true,
+  showIcon = true,
   disabled = false,
 }: {
   label?: string
   showLabel?: boolean
+  showIcon?: boolean
   disabled?: boolean
 }) {
   useAppTranslation()
@@ -184,13 +186,15 @@ export function PatientNotesEditor({
           ))}
         </div>
         <div className="patient-rich-text-surface">
-          <ClipboardList
-            size={17}
-            className="pointer-events-none absolute start-4 top-5 admin-icon-violet"
-            aria-hidden="true"
-          />
+          {showIcon && (
+            <ClipboardList
+              size={17}
+              className="pointer-events-none absolute start-4 top-5 admin-icon-violet"
+              aria-hidden="true"
+            />
+          )}
           <EditorContent editor={editor} />
-          {state?.isEmpty && (
+          {(state?.isEmpty ?? !field.value.trim()) && (
             <span className="patient-rich-text-placeholder" aria-hidden="true">
               {t('Enter notes')}
             </span>

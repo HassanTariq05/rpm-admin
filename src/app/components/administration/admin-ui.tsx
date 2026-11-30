@@ -317,9 +317,10 @@ export function FormModal({
   headerIcon,
   headerAction,
   cancelLabel = 'Cancel',
+  preventDismiss = false,
 }: {
   title: string
-  description: string
+  description?: string
   open: boolean
   onClose: () => void
   pending: boolean
@@ -332,17 +333,19 @@ export function FormModal({
   headerIcon?: ReactNode
   headerAction?: ReactNode
   cancelLabel?: string
+  preventDismiss?: boolean
 }) {
   useAppTranslation()
+  const canDismiss = !pending && !preventDismiss
 
   return (
     <Modal.Backdrop
       isOpen={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen && !pending) onClose()
+        if (!isOpen && canDismiss) onClose()
       }}
-      isDismissable={!pending}
-      isKeyboardDismissDisabled={pending}
+      isDismissable={canDismiss}
+      isKeyboardDismissDisabled={!canDismiss}
     >
       <Modal.Container
         className={cn('min-h-[90vh]', className)}
@@ -359,13 +362,13 @@ export function FormModal({
                 </span>
                 <div className="min-w-0">
                   <Modal.Heading>{t(title)}</Modal.Heading>
-                  <p className="mt-1 text-sm text-muted">{t(description)}</p>
+                  {description && <p className="mt-1 text-sm text-muted">{t(description)}</p>}
                 </div>
               </div>
             ) : (
               <>
                 <Modal.Heading>{t(title)}</Modal.Heading>
-                <p className="mt-1 text-sm text-muted">{t(description)}</p>
+                {description && <p className="mt-1 text-sm text-muted">{t(description)}</p>}
               </>
             )}
           </Modal.Header>
@@ -374,13 +377,15 @@ export function FormModal({
               {headerAction}
             </div>
           )}
-          {!pending && <Modal.CloseTrigger aria-label={t('Close')} />}
+          {canDismiss && <Modal.CloseTrigger aria-label={t('Close')} />}
           <Modal.Body className="space-y-4">{children}</Modal.Body>
           <Modal.Footer>
             {footerStart && <div className="me-auto">{footerStart}</div>}
-            <Button variant="ghost" onPress={onClose} isDisabled={pending}>
-              {t(cancelLabel)}
-            </Button>
+            {!preventDismiss && (
+              <Button variant="ghost" onPress={onClose} isDisabled={pending}>
+                {t(cancelLabel)}
+              </Button>
+            )}
             {footer}
           </Modal.Footer>
         </Modal.Dialog>

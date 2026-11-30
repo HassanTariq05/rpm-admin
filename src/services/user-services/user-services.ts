@@ -32,6 +32,12 @@ export function createUserService(client: AxiosInstance) {
     getAll: async () => (await client.get<{ users: User[] }>('/auth/users')).data.users,
     getByOrgId: async (id: string) =>
       (await client.get<{ users: User[] }>(`/auth/users/org/${encodeURIComponent(id)}`)).data.users,
+    getByRoleName: async (roleName: string, signal?: AbortSignal) =>
+      (
+        await client.get<{ users: User[] }>(`/auth/users/role/${encodeURIComponent(roleName)}`, {
+          signal,
+        })
+      ).data.users,
     create: async (payload: UserPayload) =>
       (await client.post<User>('/auth/register', payload)).data,
     update: async (id: string, payload: UserPayload) =>

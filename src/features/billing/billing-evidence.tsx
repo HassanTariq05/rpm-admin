@@ -11,7 +11,7 @@ import {
   type BillingTime,
 } from '@/services/billing-services/billing-services'
 import type { BillingAction } from './billing-action-dialog'
-import { BillingEvidenceBadge, BillingSelect, BillingTable } from './billing-ui'
+import { BillingCellText, BillingEvidenceBadge, BillingSelect, BillingTable } from './billing-ui'
 import { billingDate, billingError, billingPeriodWindow } from './billing-format'
 import {
   billingActionPermissions,
@@ -131,10 +131,13 @@ export function BillingTimeEvidence({ period, onAction }: EvidenceProps) {
               <>
                 {label(row.activityType)}
                 <span className="billing-secondary">
-                  {row.serviceCategory}
-                  {row.pathway
-                    ? ` · ${t(row.pathway === 'CLINICAL_STAFF' ? 'Clinical staff' : 'Physician or qualified health professional')}`
-                    : ''}
+                  <BillingCellText
+                    text={
+                      row.pathway
+                        ? `${row.serviceCategory} · ${t(row.pathway === 'CLINICAL_STAFF' ? 'Clinical staff' : 'Physician or qualified health professional')}`
+                        : row.serviceCategory
+                    }
+                  />
                 </span>
               </>
             ),

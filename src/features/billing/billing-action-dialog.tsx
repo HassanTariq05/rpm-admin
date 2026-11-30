@@ -26,7 +26,7 @@ import {
 } from '@/services/billing-services/billing-services'
 import { BillingDateField, BillingDateRange, BillingMonthField } from './billing-date-fields'
 import { BillingSelect } from './billing-ui'
-import { billingError } from './billing-format'
+import { billingChoices as choices, billingError } from './billing-format'
 import {
   billingActionPermissions,
   canWriteBilling,
@@ -44,29 +44,6 @@ const actionLabels: Record<BillingAction, string> = {
   complexity: 'Save complexity documentation',
   evaluate: 'Run eligibility check',
 }
-const valueLabels: Record<string, string> = {
-  CALENDAR_MONTH: 'Calendar month',
-  ROLLING_30_DAY: 'Rolling 30 days',
-  CLINICAL_STAFF: 'Clinical staff',
-  PHYSICIAN_QHP: 'Physician or qualified health professional',
-  data_review: 'Data review',
-  patient_communication: 'Patient communication',
-  care_coordination: 'Care coordination',
-  documentation: 'Documentation',
-  other: 'Other',
-  phone: 'Phone',
-  video: 'Video',
-  in_person: 'In person',
-  portal: 'Patient portal',
-  both: 'RPM and CCM',
-  rpm: 'RPM',
-  ccm: 'CCM',
-}
-
-function choices(values: readonly string[]) {
-  return values.map((id) => ({ id, label: t(valueLabels[id] ?? id) }))
-}
-
 const examples: Record<string, string> = {
   providerId: 'Enter provider ID',
   deviceId: 'Enter device ID',

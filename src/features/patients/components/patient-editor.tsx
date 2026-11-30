@@ -1,4 +1,5 @@
 import { useDeviceAssignmentCandidate } from '@/hooks/use-device-assignment-candidate'
+import { getLocalTimeZone, today } from '@internationalized/date'
 import {
   lazy,
   Suspense,
@@ -13,7 +14,7 @@ import { PatientBasicSection } from './patient-basic-section'
 import { PatientBirthDateField } from './patient-birth-date-field'
 import { PatientAddressField } from './patient-address-field'
 import type { AddressDetails } from '@/services/address-services/address-services'
-import { useField, Form, Formik } from 'formik'
+import { useField, Form, Formik, setNestedObjectValues } from 'formik'
 import * as Yup from 'yup'
 import {
   Autocomplete,
@@ -59,7 +60,12 @@ import { splitPhoneNumber } from '@/features/users/phone-number'
 import { useOrganizations } from '@/hooks/use-organizations'
 import { patientPermissions } from '../patient-permissions'
 import { useAdminScope } from '@/hooks/use-administration'
-import { useCreatePatient, usePatient, useUpdatePatient } from '@/hooks/use-patients'
+import {
+  useAssociatePatientProvider,
+  useCreatePatient,
+  usePatient,
+  useUpdatePatient,
+} from '@/hooks/use-patients'
 import {
   usePatientContacts,
   useSavePatientContacts,
@@ -96,6 +102,14 @@ import {
 } from '@/hooks/use-patient-icd10'
 import { PatientIcd10Editor } from './patient-icd10-editor'
 import { PatientContactsFields } from './patient-contacts-fields'
+import { PatientEnrollmentFields, type PatientEditorValues } from './patient-enrollment-fields'
+import { useBillingMutation } from '@/hooks/use-billing'
+import {
+  billingActionPermissions,
+  billingPermissions,
+} from '@/features/billing/billing-permissions'
+import type { BillingSetupWrite } from '@/services/billing-services/billing-services'
+import { billingError } from '@/features/billing/billing-format'
 
 const PatientNotesEditor = lazy(() =>
   import('./patient-notes-editor').then((module) => ({
@@ -319,8 +333,19 @@ function choiceOptions(choices: string[], current?: string | null) {
     ),
   }))
 }
-type PatientTab = 'basic' | 'contact' | 'notes' | 'icd10' | 'assign'
+type PatientTab = 'basic' | 'contact' | 'notes' | 'icd10' | 'enrollment' | 'assign'
+const nextCreationTab: Partial<Record<PatientTab, PatientTab>> = {
+  basic: 'contact',
+  contact: 'notes',
+  notes: 'icd10',
+}
 const contactFields = new Set(['phone', 'email', 'address', 'contacts'])
+
+function validationTab(field: string): PatientTab {
+  if (contactFields.has(field)) return 'contact'
+  return field === 'notes' ? 'notes' : 'basic'
+}
+
 function PatientTabValidation({ onSelect }: { onSelect: (tab: PatientTab) => void }) {
   const { submitCount, errors, isValidating, isSubmitting } = useFormikContext<PatientValues>()
   const handled = useRef(0)
@@ -329,13 +354,10 @@ function PatientTabValidation({ onSelect }: { onSelect: (tab: PatientTab) => voi
     handled.current = submitCount
     const fields = Object.keys(errors)
     if (!fields.length) return
-    onSelect(
-      fields.some((field) => field !== 'notes' && !contactFields.has(field))
-        ? 'basic'
-        : fields.some((field) => contactFields.has(field))
-          ? 'contact'
-          : 'notes',
+    const invalidTab = (['basic', 'contact', 'notes'] as const).find((tab) =>
+      fields.some((field) => validationTab(field) === tab),
     )
+    if (invalidTab) onSelect(invalidTab)
   }, [submitCount, errors, isValidating, isSubmitting, onSelect])
   return null
 }
@@ -402,9 +424,27 @@ export function PatientEditor({
   const organizations = useOrganizations(scope.isSuperAdmin && canWrite)
   const create = useCreatePatient()
   const update = useUpdatePatient()
+  const associate = useAssociatePatientProvider()
   const assignment = useAssignDevice()
-  const pending = create.isPending || update.isPending || assignment.isPending
+  const canCreateSetup = billingPermissions(scope.user).create
+  const canCompleteEnrollment = permissions.update && canCreateSetup
+  const setup = useBillingMutation(
+    billingActionPermissions.setup,
+    (service, payload: BillingSetupWrite) => service.createSetup(payload),
+  )
+  const [associatedProvider, setAssociatedProvider] = useState('')
+  const [enrollmentError, setEnrollmentError] = useState('')
+  const pending =
+    create.isPending ||
+    update.isPending ||
+    assignment.isPending ||
+    associate.isPending ||
+    setup.isPending
   const [createdPatient, setCreatedPatient] = useState<PatientRecord>()
+  const [creationComplete, setCreationComplete] = useState(false)
+  const [enrollmentComplete, setEnrollmentComplete] = useState(false)
+  const creatingPatient = !record && !creationComplete
+  const nextTab = creatingPatient ? nextCreationTab[selectedTab] : undefined
   const [diagnosisChanges, setDiagnosisChanges] = useState<PatientIcd10Change[]>([])
   const associations = usePatientIcd10(
     selectedTab === 'icd10' ? (record?.id ?? createdPatient?.id) : undefined,
@@ -420,16 +460,18 @@ export function PatientEditor({
   ) as Record<(typeof patientTextFields)[number], string>
   const owned =
     scope.isSuperAdmin || (!!scope.orgId && (!record || record.organisationId === scope.orgId))
-  const canAssign = canWrite && permissions.update && owned
+  const canAssign = (!!record || enrollmentComplete) && canWrite && permissions.update && owned
   const candidate = useDeviceAssignmentCandidate(
     deviceDraft.imei,
     record?.id ?? createdPatient?.id,
     canAssign,
   )
+  const deviceToAssign =
+    candidate.assignable && (record || selectedTab === 'assign') ? candidate.device : undefined
   if (!canWrite) return null
 
   return (
-    <Formik<PatientValues>
+    <Formik<PatientEditorValues>
       initialValues={{
         ...initial,
         allergies,
@@ -442,20 +484,83 @@ export function PatientEditor({
         countryCode: splitPhoneNumber(record?.phone ?? '').countryCode,
         phone: splitPhoneNumber(record?.phone ?? '').phoneNumber,
         status: record?.isActive ? 'active' : 'inactive',
+        enrollment: {
+          providerId: '',
+          consented: false,
+          communicationConsented: false,
+        },
       }}
       validationSchema={validationSchema}
       validateOnMount
       onSubmit={async (values) => {
         if (!canWrite || !owned || pending || saving.current || resolvingAddresses.size > 0) return
+        if (!record && !enrollmentComplete && !canCompleteEnrollment) return
+        if (!record && createdPatient && enrollmentComplete) {
+          saving.current = true
+          try {
+            if (deviceToAssign) {
+              await assignment.mutateAsync({ id: deviceToAssign.id, patientId: createdPatient.id })
+            }
+            onClose()
+          } catch {
+            // Keep the device draft available for retry.
+          } finally {
+            saving.current = false
+          }
+          return
+        }
+        if (!record && createdPatient && creationComplete && selectedTab === 'enrollment') {
+          const { providerId, consented } = values.enrollment
+          if (!permissions.update || !canCreateSetup) return
+          if (!providerId) {
+            setEnrollmentError('Select a provider to enroll the patient.')
+            return
+          }
+          saving.current = true
+          setEnrollmentError('')
+          try {
+            if (!associatedProvider) {
+              try {
+                await associate.mutateAsync({
+                  patientId: createdPatient.id,
+                  providerUserId: providerId,
+                })
+                setAssociatedProvider(providerId)
+              } catch (error) {
+                setEnrollmentError(patientErrorMessage(error))
+                return
+              }
+            }
+            try {
+              await setup.mutateAsync({
+                patientId: createdPatient.id,
+                setupDate: today(getLocalTimeZone()).toString(),
+                educationCompleted: consented,
+                educationNotes:
+                  'Enrollment, initial RPM setup and patient education on equipment(s) use.',
+                organisationId:
+                  scope.orgId ?? createdPatient.organisationId ?? values.organisationId,
+                performedBy: scope.user?.id,
+              })
+              setEnrollmentComplete(true)
+              setAssignmentVisited(true)
+              setSelectedTab('assign')
+            } catch (error) {
+              setEnrollmentError(billingError(error))
+            }
+          } finally {
+            saving.current = false
+          }
+          return
+        }
         saving.current = true
         setContactError(false)
         saveDiagnoses.reset()
         const payload = patientPayload(values, record)
         if (!scope.isSuperAdmin) payload.organisationId = scope.orgId
         const serialized = JSON.stringify(payload)
-        const device = candidate.assignable ? candidate.device : undefined
+        const device = deviceToAssign
         let patient = record ?? createdPatient
-        const wasNew = !patient
         try {
           if (!patient) {
             patient = await create.mutateAsync({ ...payload, ssn: '000-00-0000' })
@@ -502,13 +607,16 @@ export function PatientEditor({
               return
             }
           }
-          if (device) {
-            await assignment.mutateAsync({ id: device.id, patientId: patient!.id })
-          } else if (!record && wasNew && canAssign && selectedTab === 'assign') {
-            // Tokens require a real patient ID; keep this tab open after the first save.
+          if (creatingPatient) {
+            setCreationComplete(true)
+            setSelectedTab('enrollment')
             return
           }
-          onClose()
+          if (device) {
+            await assignment.mutateAsync({ id: device.id, patientId: patient!.id })
+          }
+          if (!record) setSelectedTab('enrollment')
+          else onClose()
         } catch {
           if (patient && device) setSelectedTab('assign')
           /* Retain the saved patient ID so retrying assignment never creates a duplicate. */
@@ -517,7 +625,16 @@ export function PatientEditor({
         }
       }}
     >
-      {({ isValid, isValidating, isSubmitting, values }) => (
+      {({
+        isValid,
+        isValidating,
+        isSubmitting,
+        values,
+        handleSubmit,
+        validateForm,
+        setTouched,
+        touched,
+      }) => (
         <FormModal
           {...patientEditorLayout}
           open
@@ -525,13 +642,16 @@ export function PatientEditor({
           description={
             record
               ? patientName(record)
-              : createdPatient
-                ? t('Patient saved. Assign a device or finish saving.')
-                : t('Enter patient details to create a record.')
+              : enrollmentComplete
+                ? t('Enrollment complete. Assign a device or finish.')
+                : createdPatient
+                  ? t('Patient saved. Complete enrollment to close this dialog.')
+                  : t('Enter patient details to create a record.')
           }
           headerIcon={record ? <UserRound size={25} /> : <UserPlus size={25} />}
           pending={pending || isSubmitting}
-          cancelLabel={createdPatient ? 'Close' : 'Cancel'}
+          preventDismiss={!record && !!createdPatient && !enrollmentComplete}
+          cancelLabel={enrollmentComplete ? 'Close' : 'Cancel'}
           onClose={onClose}
           footer={
             <SubmitButton
@@ -539,19 +659,26 @@ export function PatientEditor({
               pending={pending || isSubmitting}
               disabled={
                 !owned ||
+                (!record && !enrollmentComplete && !nextTab && !canCompleteEnrollment) ||
                 resolvingAddresses.size > 0 ||
-                isValidating ||
-                candidate.lookup.isFetching ||
+                (!nextTab && isValidating) ||
+                ((record || selectedTab === 'assign') && candidate.lookup.isFetching) ||
                 (scope.isSuperAdmin && (organizations.isPending || organizations.isError))
               }
             >
-              <Save size={16} />
+              {!nextTab && <Save size={16} />}
               {t(
-                isValid && !isValidating && candidate.assignable
-                  ? 'Save and Assign Device'
-                  : record
-                    ? 'Save changes'
-                    : 'Save Patient',
+                nextTab
+                  ? 'Next'
+                  : isValid && !isValidating && deviceToAssign
+                    ? 'Save and Assign Device'
+                    : creatingPatient
+                      ? 'Save Patient'
+                      : selectedTab === 'enrollment'
+                        ? 'Save enrollment'
+                        : enrollmentComplete
+                          ? 'Finish'
+                          : 'Save changes',
               )}
             </SubmitButton>
           }
@@ -559,6 +686,26 @@ export function PatientEditor({
           <Form
             id="patient-api-form"
             noValidate
+            onSubmit={async (event) => {
+              if (!nextTab) {
+                handleSubmit(event)
+                return
+              }
+              event.preventDefault()
+              if (!owned || pending || isSubmitting || resolvingAddresses.size) return
+              const errors = await validateForm()
+              const tabErrors = Object.fromEntries(
+                Object.entries(errors).filter(([field]) => validationTab(field) === selectedTab),
+              )
+              if (Object.keys(tabErrors).length) {
+                await setTouched(
+                  { ...touched, ...setNestedObjectValues<typeof touched>(tabErrors, true) },
+                  false,
+                )
+                return
+              }
+              setSelectedTab(nextTab)
+            }}
             onKeyDown={(event) => {
               if (
                 selectedTab === 'assign' &&
@@ -568,35 +715,49 @@ export function PatientEditor({
                 event.preventDefault()
             }}
           >
+            {!record && !enrollmentComplete && !canCompleteEnrollment && (
+              <p role="alert" className="mb-3 text-sm text-danger">
+                {t(
+                  'Patient Update and Billing Create permissions are required to save and enroll a new patient.',
+                )}
+              </p>
+            )}
             <fieldset disabled={pending || isSubmitting} className="min-w-0">
-              <PatientTabValidation onSelect={setSelectedTab} />
+              {!enrollmentComplete && <PatientTabValidation onSelect={setSelectedTab} />}
               <Tabs
-                selectedKey={canAssign || selectedTab !== 'assign' ? selectedTab : 'basic'}
+                selectedKey={enrollmentComplete ? 'assign' : selectedTab}
                 onSelectionChange={(key) => {
+                  if (enrollmentComplete) return
                   if (key === 'assign') setAssignmentVisited(true)
                   setSelectedTab(String(key) as PatientTab)
                 }}
                 className="patient-form-tabs"
               >
                 <Tabs.List aria-label={t('Patient information')} className="patient-form-tab-list">
-                  <Tabs.Tab id="basic">
+                  <Tabs.Tab id="basic" isDisabled={enrollmentComplete}>
                     <UserRound size={16} />
                     {t('Basic Info')}
                   </Tabs.Tab>
-                  <Tabs.Tab id="contact">
+                  <Tabs.Tab id="contact" isDisabled={enrollmentComplete}>
                     <Phone size={16} />
                     {t('Contact')}
                   </Tabs.Tab>
-                  <Tabs.Tab id="notes">
+                  <Tabs.Tab id="notes" isDisabled={enrollmentComplete}>
                     <FileText size={16} />
                     {t('Notes')}
                   </Tabs.Tab>
-                  <Tabs.Tab id="icd10">
+                  <Tabs.Tab id="icd10" isDisabled={enrollmentComplete}>
                     <Tags size={16} className="admin-icon-violet" aria-hidden="true" />
                     {t('ICD-10')}
                   </Tabs.Tab>
-                  {canAssign && (
-                    <Tabs.Tab id="assign" isDisabled={pending || isSubmitting}>
+                  {!record && (
+                    <Tabs.Tab id="enrollment" isDisabled={creatingPatient || enrollmentComplete}>
+                      <ShieldCheck size={16} className="admin-icon-teal" aria-hidden="true" />
+                      {t('Enrollment')}
+                    </Tabs.Tab>
+                  )}
+                  {permissions.update && owned && (
+                    <Tabs.Tab id="assign" isDisabled={!canAssign || pending || isSubmitting}>
                       <MonitorSmartphone size={16} />
                       {t('Assign Device')}
                     </Tabs.Tab>
@@ -875,6 +1036,23 @@ export function PatientEditor({
                     busy={pending || isSubmitting}
                   />
                 </Tabs.Panel>
+                {!record && createdPatient && (
+                  <Tabs.Panel id="enrollment" className="patient-tab-panel">
+                    {!permissions.update && (
+                      <p className="mb-3 text-sm text-muted">
+                        {t('Patient Update permission is required to complete enrollment.')}
+                      </p>
+                    )}
+                    <fieldset disabled={!permissions.update} className="min-w-0">
+                      <PatientEnrollmentFields
+                        error={enrollmentError}
+                        canCreateSetup={canCreateSetup}
+                        organizationId={createdPatient.organisationId ?? values.organisationId}
+                        providerLocked={!!associatedProvider}
+                      />
+                    </fieldset>
+                  </Tabs.Panel>
+                )}
                 {canAssign && assignmentVisited && (
                   <Tabs.Panel
                     id="assign"

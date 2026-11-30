@@ -652,6 +652,27 @@
   font-size: 13px;
   border-radius: 7px;
 }
+.patient-enrollment-provider {
+  width: max-content;
+  min-width: min(100%, 14rem);
+  max-width: min(100%, 28rem);
+}
+.patient-enrollment-provider .autocomplete__trigger > button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+.patient-enrollment-provider-popover {
+  width: max-content;
+  max-width: min(28rem, calc(100vw - 2rem));
+  min-width: min(var(--trigger-width), calc(100vw - 2rem));
+}
+.patient-enrollment-provider-popover [role='option'] > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 @media (min-width: 760px) {
   .patient-editor-modal .patient-name-field {
     grid-column: span 2;
@@ -1075,9 +1096,6 @@
 .patient-rich-text-content p {
   margin: 0 0 8px;
 }
-.patient-report-notes .patient-rich-text-content {
-  min-height: 112px;
-}
 .patient-rich-text-content ul {
   list-style: disc;
   padding-left: 24px;
@@ -1279,9 +1297,298 @@
   margin-top: 16px;
   max-height: none;
 }
+.patient-interactive-report-modal.modal__dialog {
+  max-width: 100%;
+}
+.app-dialog.modal__dialog.patient-interactive-report-modal .modal__header {
+  min-height: 42px;
+  padding-block: 6px;
+}
+.patient-interactive-report-modal :is([data-slot='modal-header-actions'], .modal__close-trigger) {
+  top: 6px;
+}
 .patient-interactive-report-modal .modal__body {
   min-inline-size: 0;
   overflow-x: hidden;
+}
+.patient-report-layout {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.patient-report-main {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+}
+.patient-report-notes-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.patient-report-sidebar-tabs,
+.patient-report-sidebar-view {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+}
+.patient-report-sidebar-view[data-inert] {
+  display: none;
+}
+.patient-report-sidebar-view {
+  padding: 0;
+}
+.patient-report-sidebar-tab-list {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 4px;
+  padding: 5px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 11px 11px 0 0;
+  background: var(--surface-muted);
+}
+.patient-report-sidebar-tab-list [role='tab'] {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.patient-report-sidebar-tab-list [role='tab'][aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--foreground);
+}
+.patient-report-sidebar-tab-list [role='tab'][aria-selected='true'] svg {
+  color: var(--accent);
+}
+.patient-report-notes-history {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 8px;
+}
+.patient-report-notes-list {
+  min-height: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.patient-report-note {
+  min-width: 0;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.patient-report-note:last-child {
+  border-bottom: 0;
+}
+.patient-report-notes:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  padding: 8px;
+}
+.patient-report-billing-log {
+  display: grid;
+  flex: none;
+  min-width: 0;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.patient-report-log-timer,
+.patient-report-log-modes,
+.patient-report-log-action {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.patient-report-log-action {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.patient-report-log-action > .button {
+  margin-inline-start: auto;
+  padding-inline: 9px;
+  font-size: 12px;
+}
+.patient-report-log-modes > .button {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 5px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.patient-report-log-timer > .button {
+  width: 28px;
+  min-width: 28px;
+  height: 30px;
+  padding: 0;
+}
+.patient-report-log-duration {
+  position: relative;
+  flex: none;
+  width: 108px;
+}
+.patient-report-log-duration > .input {
+  width: 100%;
+  min-height: 32px;
+  height: 32px;
+  padding-inline: 4px 28px;
+}
+.patient-report-log-duration > .button {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 2px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+}
+.patient-report-log-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: end;
+  gap: 6px;
+}
+.patient-report-log-fields[data-mode='communication'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.patient-report-log-fields .billing-field.billing-option-width {
+  width: 100%;
+  gap: 3px;
+}
+.patient-report-log-fields :is(.input, .billing-select-trigger) {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  height: 34px;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.patient-report-log-fields .billing-select-content .admin-icon-violet svg {
+  width: 13px;
+  height: 13px;
+}
+.patient-report-log-fields .autocomplete__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patient-report-log-field-wide {
+  grid-column: 1 / -1;
+}
+.patient-report-notes .patient-rich-text-toolbar {
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.patient-report-notes .patient-rich-text-toolbar button {
+  width: 27px;
+  min-width: 27px;
+  height: 27px;
+  padding: 0;
+}
+.patient-report-notes .patient-rich-text-content {
+  block-size: clamp(6rem, 26dvh, 12rem);
+  min-height: 0;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.patient-report-notes .patient-rich-text-content p {
+  margin-bottom: 4px;
+}
+.patient-report-notes .patient-rich-text-placeholder {
+  top: 8px;
+  inset-inline-start: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.patient-report-notes:not([hidden]) {
+  min-height: 0;
+}
+.patient-report-notes .patient-rich-text-field {
+  min-height: 5rem;
+}
+.patient-report-notes
+  :is(
+    .patient-rich-text-field,
+    .patient-rich-text-editor,
+    .patient-rich-text-surface,
+    .patient-rich-text-surface > div
+  ) {
+  display: flex;
+  flex-direction: column;
+}
+.patient-report-notes
+  :is(.patient-rich-text-editor, .patient-rich-text-surface, .patient-rich-text-surface > div) {
+  min-height: 0;
+}
+.patient-report-notes .patient-rich-text-toolbar {
+  flex-shrink: 0;
+}
+@media (min-width: 1024px) {
+  .patient-interactive-report-modal .modal__body {
+    display: flex;
+    overflow: hidden;
+  }
+  .patient-report-layout {
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .patient-report-main {
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    padding-inline-end: 4px;
+  }
+  .patient-report-notes-list {
+    max-height: none;
+  }
+  .patient-report-sidebar-view {
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .patient-report-notes
+    :is(
+      .patient-rich-text-field,
+      .patient-rich-text-editor,
+      .patient-rich-text-surface,
+      .patient-rich-text-surface > div,
+      .patient-rich-text-content
+    ) {
+    flex: 1 1 auto;
+  }
+  .patient-report-notes .patient-rich-text-content {
+    block-size: 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   @supports (background-clip: text) {
@@ -2020,10 +2327,11 @@
     padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
   }
 
-  .app-dialog.patient-interactive-report-modal .modal__header {
-    min-height: 54px;
+  .app-dialog.modal__dialog.patient-interactive-report-modal .modal__header {
+    min-height: 48px;
     margin: 0;
     padding-block-start: max(8px, env(safe-area-inset-top));
+    padding-block-end: 4px;
     padding-inline-start: 2px;
     padding-inline-end: calc(
       3 * var(--report-header-action-size) + var(--report-header-inset) + 10px

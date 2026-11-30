@@ -1,10 +1,32 @@
 import { dateFormatter } from '@/i18n'
+import type { ReadingSummary } from './report-ai-readings'
 
 export function providerNoteTimestamp(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? '—'
     : dateFormatter({ dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+export function providerNoteHistoryTimestamp(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  const needsYear = date.getFullYear() !== new Date().getFullYear()
+  return {
+    date: `${dateFormatter({ month: 'short', day: 'numeric', ...(needsYear && { year: 'numeric' }) }).format(date)},`,
+    time: dateFormatter({ timeStyle: 'short' }).format(date),
+  }
+}
+
+export function readingSummaryNote(summary: readonly ReadingSummary[]) {
+  const escape = (text: string) =>
+    text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return summary
+    .map(
+      ({ title, lines }) =>
+        `<p><strong>${escape(title)}</strong></p>${lines.map((line) => `<p>${escape(line)}</p>`).join('')}`,
+    )
+    .join('')
 }
 
 export function isRichTextNote(value: string) {

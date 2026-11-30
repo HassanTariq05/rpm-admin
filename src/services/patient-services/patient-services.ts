@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AxiosInstance } from 'axios'
+import { isAxiosError, type AxiosInstance } from 'axios'
 import { useApiClient } from '@/lib/axios'
 import { env } from '@/lib/env'
 
@@ -134,6 +134,18 @@ export function createPatientService(client: AxiosInstance, baseURL = env.apiBas
         patientRecordSchema,
         (await client.put<unknown>(`/patients/${encodeURIComponent(id)}`, payload, config)).data,
       ),
+    associateProvider: async (id: string, providerUserId: string) => {
+      try {
+        await client.post(
+          `/patients/${encodeURIComponent(id)}/providers`,
+          { providerUserId },
+          config,
+        )
+      } catch (error) {
+        // The association endpoint returns 409 when this provider is already linked.
+        if (!isAxiosError(error) || error.response?.status !== 409) throw error
+      }
+    },
     remove: async (id: string) =>
       parse(
         patientRecordSchema,

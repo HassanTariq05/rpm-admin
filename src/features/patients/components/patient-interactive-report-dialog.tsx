@@ -4,7 +4,15 @@ import {
   ColumnHeading,
   ColumnTable,
 } from '@/app/components/administration/table-columns'
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { endOfMonth, getLocalTimeZone, startOfMonth, today } from '@internationalized/date'
 import { Button, CloseButton } from '@heroui/react'
 import { FormikProvider, useFormik } from 'formik'
@@ -12,7 +20,6 @@ import {
   Activity,
   AlertCircle,
   ArrowUp,
-  Bot,
   CalendarDays,
   ChartNoAxesCombined,
   Check,
@@ -24,25 +31,27 @@ import {
   Target,
 } from 'lucide-react'
 import { FormModal } from '@/app/components/administration/admin-ui'
+import { billingPermissions } from '@/features/billing/billing-permissions'
+import { useAdminScope } from '@/hooks/use-administration'
 import type { PatientRecord } from '@/services/patient-services/patient-services'
 import type { ApiDevice } from '@/services/device-services/device-services'
 import type { DeviceReading } from '@/services/reading-services/reading-services'
 import { dateFormatter, numberFormatter, translate as t, useAppTranslation } from '@/i18n'
-import { canReadInteractiveReport, patientPermissions } from '../patient-permissions'
+import { canReadInteractiveReport } from '../patient-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 import { downloadReportPdf, printReportPdf } from '@/features/reports/download-report-pdf'
-import { providerNoteLines, providerNoteTimestamp } from '../report-notes'
-import { useProviderNoteActions, useProviderNotes } from '@/hooks/use-provider-notes'
+import { providerNoteLines, providerNoteTimestamp, readingSummaryNote } from '../report-notes'
+import { useProviderNotes } from '@/hooks/use-provider-notes'
 import { prepareReportAiReadings } from '../report-ai-readings'
 import { useReportAiSummary } from '../use-report-ai-summary'
 import type { PatientReadingGroup } from '../patient-rpm-pdf'
-import { patientName } from '../patients'
 import { usePatientDevices } from '@/hooks/use-devices'
 import { useReadingsRealtime } from '@/hooks/use-readings-realtime'
 import { useReadingsByPatient } from '@/hooks/useReadings'
 import { measurement, readingLabel, readingTimestamp } from '@/features/device-readings/readings'
 import { PatientDetailCard } from './patient-detail-dialog'
 import { PatientDoctorNotes, type DoctorNotesValues } from './patient-doctor-notes'
+import { PatientReportBillingLog } from './patient-report-billing-log'
 import { allDevices, PatientReportFilters, type ReportRange } from './patient-report-filters'
 import { BloodPressureChart } from '@/features/reports/components/blood-pressure-chart'
 import {
@@ -109,11 +118,13 @@ export function PatientInteractiveReportDialog(props: PatientInteractiveReportPr
 function PatientInteractiveReportContent({ record, onClose }: PatientInteractiveReportProps) {
   const { i18n } = useAppTranslation()
   useReadingsRealtime()
-  const user = useAuthStore((state) => state.auth.user)
+  const { user, orgId, isSuperAdmin } = useAdminScope()
+  const canLog =
+    billingPermissions(user).create &&
+    (isSuperAdmin || (!!orgId && record.organisationId === orgId))
   const accessToken = useAuthStore((state) => state.auth.accessToken)
   const icd10 = usePatientIcd10(record.id)
   const noteHistory = useProviderNotes(record.id)
-  const noteActions = useProviderNoteActions(record.id)
   const devices = usePatientDevices(record.id)
   const [selected, setSelected] = useState([allDevices])
   const [range, setRange] = useState<ReportRange | null>(() => {
@@ -191,6 +202,19 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
   )
   const aiSummary = useReportAiSummary(preparedSummary?.input, chartKey, accessToken)
   const readingSummary = aiSummary.output && preparedSummary?.display(aiSummary.output)
+  const summaryHtml = readingSummary ? readingSummaryNote(readingSummary) : ''
+  const automaticDraft = useRef('')
+  const processedSummary = useRef('')
+  const summaryWarning =
+    canSummarize && groups.length > 0 && !summaryHtml
+      ? aiSummary.status === 'unconfigured'
+        ? 'The AI summary is not configured.'
+        : aiSummary.status === 'credit_balance_exhausted'
+          ? 'The AI summary is unavailable because the OpenAI API credit balance is exhausted.'
+          : aiSummary.status === 'unavailable'
+            ? 'The AI summary is unavailable for these readings.'
+            : undefined
+      : undefined
   const canGenerate =
     !!selected.length &&
     !!devices.data &&
@@ -198,7 +222,6 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
     !query.isPlaceholderData &&
     !noteHistory.isLoading &&
     !icd10.isLoading &&
-    !noteActions.isPending &&
     aiSummary.status !== 'loading'
   const [printing, setPrinting] = useState(false)
 
@@ -211,9 +234,9 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
         indent: 0,
         quote: false,
       },
-      ...(values.noteId === note.id && draft.length ? draft : providerNoteLines(note.body)),
+      ...providerNoteLines(note.body),
     ])
-    if (!values.noteId) notes.unshift(...draft)
+    if (values.notes !== automaticDraft.current) notes.unshift(...draft)
     const selectedDevices = new Set(selected)
     const report = {
       patient: record,
@@ -246,15 +269,30 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
   }
 
   const notesForm = useFormik<DoctorNotesValues>({
-    initialValues: { notes: '', noteId: null },
+    initialValues: { notes: '' },
     onSubmit: (values) => generateReport(values, 'download'),
   })
+  const { values: draftValues, setFieldValue, isSubmitting } = notesForm
+  useEffect(() => {
+    if (isSubmitting) return
+    if (!summaryHtml) {
+      processedSummary.current = ''
+      if (draftValues.notes && draftValues.notes === automaticDraft.current) {
+        void setFieldValue('notes', '', false)
+      }
+      return
+    }
+    if (processedSummary.current === summaryHtml) return
+    processedSummary.current = summaryHtml
+    if (draftValues.notes && draftValues.notes !== automaticDraft.current) return
+    automaticDraft.current = summaryHtml
+    void setFieldValue('notes', summaryHtml, false)
+  }, [draftValues, isSubmitting, setFieldValue, summaryHtml])
 
   return (
     <FormModal
       open
       title={t('Interactive Report')}
-      description={t('View interactive report for {{patient}}.', { patient: patientName(record) })}
       headerIcon={<ChartNoAxesCombined size={22} />}
       headerAction={
         <div className="patient-report-actions flex gap-2">
@@ -283,177 +321,152 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
       cancelLabel="Close"
       footer={null}
       scroll="inside"
-      className="patient-details-container w-full p-3 sm:w-full sm:max-w-[1180px] sm:p-3"
+      className="patient-details-container w-full max-w-[1560px] p-3"
       dialogClassName="admin-editor-modal patient-editor-modal patient-details-modal patient-assignment-modal patient-interactive-report-modal"
     >
-      <div className="grid min-w-0 grid-cols-1 gap-4">
-        <PatientDetailCard record={record} icd10={icd10} />
+      <div className="patient-report-layout">
+        <div className="patient-report-main">
+          <PatientDetailCard record={record} icd10={icd10} />
+          <PatientReportFilters
+            devices={devices.data ?? []}
+            selected={selected}
+            onDevicesChange={setSelected}
+            range={range}
+            onRangeChange={setRange}
+          />
+          {devices.isError && (
+            <p role="status" className="text-sm text-muted">
+              {t('Individual devices could not be loaded.')}
+              <Button variant="ghost" size="sm" onPress={() => void devices.refetch()}>
+                {t('Try again')}
+              </Button>
+            </p>
+          )}
+          {!selected.length ? (
+            <ReportState
+              icon={<Smartphone />}
+              title="Choose devices for this report"
+              description="Select one or more devices to see their readings together."
+              action={
+                <Button variant="outline" onPress={viewAll}>
+                  {t('Show all devices')}
+                </Button>
+              }
+            />
+          ) : query.isError && !query.data ? (
+            <ReportState
+              icon={<AlertCircle />}
+              state="error"
+              title="Readings could not be loaded"
+              description="Try loading readings again for the selected devices and dates."
+              action={
+                <Button variant="outline" onPress={() => void query.refetch()}>
+                  {t('Try again')}
+                </Button>
+              }
+            />
+          ) : query.isPending ? (
+            <ReportState
+              icon={<Loader2 className="motion-safe:animate-spin" />}
+              state="loading"
+              title="Loading readings…"
+              description="Gathering readings for the selected dates."
+            />
+          ) : !groups.length ? (
+            <ReportState
+              icon={<CalendarDays />}
+              title={range ? 'No readings in this date range' : 'No readings yet'}
+              description={
+                range
+                  ? 'Try a different date range or include more devices.'
+                  : 'Readings will appear here when devices send them.'
+              }
+              action={
+                showAll && range ? (
+                  <Button
+                    variant="outline"
+                    onPress={() => {
+                      const previous = range.start.subtract({ months: 1 })
+                      setRange({ start: startOfMonth(previous), end: endOfMonth(previous) })
+                    }}
+                  >
+                    {t('Previous month')}
+                  </Button>
+                ) : !showAll ? (
+                  <Button variant="outline" onPress={viewAll}>
+                    {t('Show all devices')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="monitoring-report" aria-busy={query.isFetching}>
+              {query.isError && (
+                <p role="status" className="text-sm text-muted">
+                  {t('The latest readings could not be refreshed.')}
+                </p>
+              )}
+              {groups.map(([key, { type, model, imei, readings }]) => {
+                const label = t(readingLabel(type))
+                return (
+                  <section
+                    key={key}
+                    className="monitoring-report"
+                    aria-label={[label, model, imei].filter(Boolean).join(' · ')}
+                    data-vital={type === 'pulse_ox' ? 'pulse-oximetry' : undefined}
+                  >
+                    <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-surface-muted px-5 py-4">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-violet-500/10 admin-icon-violet">
+                          <Smartphone size={18} aria-hidden="true" />
+                        </span>
+                        <h3 className="text-base font-semibold text-foreground">{label}</h3>
+                      </div>
+                      <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm">
+                        <div className="min-w-0">
+                          <dt className="text-xs text-muted">{t('Model')}</dt>
+                          <dd className="font-medium wrap-anywhere text-foreground">
+                            {model || '—'}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-xs text-muted">{t('IMEI')}</dt>
+                          <dd className="font-medium wrap-anywhere tabular-nums text-foreground">
+                            {imei || '—'}
+                          </dd>
+                        </div>
+                      </dl>
+                    </header>
+                    <PatientReadingReport
+                      type={type}
+                      readings={readings}
+                      device={model || imei || label}
+                      chartKey={chartKey}
+                    />
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </div>
         <FormikProvider value={notesForm}>
           <PatientDoctorNotes
             history={noteHistory}
-            actions={noteActions}
-            canManage={patientPermissions(user).update}
+            billingLog={
+              canLog && (
+                <PatientReportBillingLog
+                  key={record.id}
+                  patientId={record.id}
+                  organisationId={record.organisationId ?? undefined}
+                  notes={notesForm.values.notes}
+                />
+              )
+            }
+            generatingSummary={aiSummary.status === 'loading'}
+            summaryWarning={summaryWarning}
           />
         </FormikProvider>
       </div>
-      <PatientReportFilters
-        devices={devices.data ?? []}
-        selected={selected}
-        onDevicesChange={setSelected}
-        range={range}
-        onRangeChange={setRange}
-      />
-      {devices.isError && (
-        <p role="status" className="text-sm text-muted">
-          {t('Individual devices could not be loaded.')}
-          <Button variant="ghost" size="sm" onPress={() => void devices.refetch()}>
-            {t('Try again')}
-          </Button>
-        </p>
-      )}
-      {!selected.length ? (
-        <ReportState
-          icon={<Smartphone />}
-          title="Choose devices for this report"
-          description="Select one or more devices to see their readings together."
-          action={
-            <Button variant="outline" onPress={viewAll}>
-              {t('Show all devices')}
-            </Button>
-          }
-        />
-      ) : query.isError && !query.data ? (
-        <ReportState
-          icon={<AlertCircle />}
-          state="error"
-          title="Readings could not be loaded"
-          description="Try loading readings again for the selected devices and dates."
-          action={
-            <Button variant="outline" onPress={() => void query.refetch()}>
-              {t('Try again')}
-            </Button>
-          }
-        />
-      ) : query.isPending ? (
-        <ReportState
-          icon={<Loader2 className="motion-safe:animate-spin" />}
-          state="loading"
-          title="Loading readings…"
-          description="Gathering readings for the selected dates."
-        />
-      ) : !groups.length ? (
-        <ReportState
-          icon={<CalendarDays />}
-          title={range ? 'No readings in this date range' : 'No readings yet'}
-          description={
-            range
-              ? 'Try a different date range or include more devices.'
-              : 'Readings will appear here when devices send them.'
-          }
-          action={
-            showAll && range ? (
-              <Button
-                variant="outline"
-                onPress={() => {
-                  const previous = range.start.subtract({ months: 1 })
-                  setRange({ start: startOfMonth(previous), end: endOfMonth(previous) })
-                }}
-              >
-                {t('Previous month')}
-              </Button>
-            ) : !showAll ? (
-              <Button variant="outline" onPress={viewAll}>
-                {t('Show all devices')}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className="monitoring-report" aria-busy={query.isFetching}>
-          {query.isError && (
-            <p role="status" className="text-sm text-muted">
-              {t('The latest readings could not be refreshed.')}
-            </p>
-          )}
-          {canSummarize && (
-            <section
-              aria-label={t('AI-generated summary')}
-              className="rounded-xl border border-border bg-surface-muted p-4 wrap-anywhere sm:p-5"
-            >
-              <h3 className="mb-3 flex items-center gap-2 text-foreground">
-                <Bot size={17} className="admin-icon-violet" aria-hidden="true" />
-                {t('AI-generated summary')}
-              </h3>
-              {readingSummary ? (
-                <ul className="grid gap-3">
-                  {readingSummary.map(({ title, lines }, index) => (
-                    <li key={index} className="rounded-lg border border-border bg-surface p-3">
-                      <h4 className="mb-1 text-sm font-semibold text-foreground">{title}</h4>
-                      <ul className="list-disc space-y-1 ps-5 text-sm text-muted">
-                        {lines.map((line, lineIndex) => (
-                          <li key={lineIndex}>{line}</li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p role="status" className="text-sm text-muted">
-                  {aiSummary.status === 'loading' ? (
-                    <span className="patient-report-summary-shimmer">{t('Generating...')}</span>
-                  ) : aiSummary.status === 'unconfigured' ? (
-                    t('The AI summary is not configured.')
-                  ) : aiSummary.status === 'credit_balance_exhausted' ? (
-                    t(
-                      'The AI summary is unavailable because the OpenAI API credit balance is exhausted.',
-                    )
-                  ) : (
-                    t('The AI summary is unavailable for these readings.')
-                  )}
-                </p>
-              )}
-            </section>
-          )}
-          {groups.map(([key, { type, model, imei, readings }]) => {
-            const label = t(readingLabel(type))
-            return (
-              <section
-                key={key}
-                className="monitoring-report"
-                aria-label={[label, model, imei].filter(Boolean).join(' · ')}
-                data-vital={type === 'pulse_ox' ? 'pulse-oximetry' : undefined}
-              >
-                <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-surface-muted px-5 py-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-violet-500/10 admin-icon-violet">
-                      <Smartphone size={18} aria-hidden="true" />
-                    </span>
-                    <h3 className="text-base font-semibold text-foreground">{label}</h3>
-                  </div>
-                  <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm">
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted">{t('Model')}</dt>
-                      <dd className="font-medium wrap-anywhere text-foreground">{model || '—'}</dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted">{t('IMEI')}</dt>
-                      <dd className="font-medium wrap-anywhere tabular-nums text-foreground">
-                        {imei || '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                </header>
-                <PatientReadingReport
-                  type={type}
-                  readings={readings}
-                  device={model || imei || label}
-                  chartKey={chartKey}
-                />
-              </section>
-            )
-          })}
-        </div>
-      )}
     </FormModal>
   )
 }

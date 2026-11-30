@@ -87,4 +87,11 @@ describe('Patient service contract', () => {
       setup({ patients: [{ firstName: 'No ID' }] }).service.getAll(),
     ).rejects.toBeInstanceOf(PatientResponseError)
   })
+  it('associates the provider user through the patient providers route', async () => {
+    const { service, requests } = setup({})
+    const providerUserId = '323e4567-e89b-42d3-a456-426614174000'
+    await service.associateProvider(record.id, providerUserId)
+    expect(requests[0]).toMatchObject({ method: 'post', url: `/patients/${record.id}/providers` })
+    expect(JSON.parse(requests[0]!.data)).toEqual({ providerUserId })
+  })
 })

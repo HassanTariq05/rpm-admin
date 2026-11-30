@@ -12,6 +12,29 @@ export const billingStatusLabels: Record<BillingStatus, string> = {
   INCOMPLETE_DATA: 'Incomplete data',
 }
 
+const billingChoiceLabels: Record<string, string> = {
+  CALENDAR_MONTH: 'Calendar month',
+  ROLLING_30_DAY: 'Rolling 30 days',
+  CLINICAL_STAFF: 'Clinical staff',
+  PHYSICIAN_QHP: 'Physician or qualified health professional',
+  data_review: 'Data review',
+  patient_communication: 'Patient communication',
+  care_coordination: 'Care coordination',
+  documentation: 'Documentation',
+  other: 'Other',
+  phone: 'Phone',
+  video: 'Video',
+  in_person: 'In person',
+  portal: 'Patient portal',
+  both: 'RPM and CCM',
+  rpm: 'RPM',
+  ccm: 'CCM',
+}
+
+export function billingChoices(values: readonly string[]) {
+  return values.map((id) => ({ id, label: t(billingChoiceLabels[id] ?? id) }))
+}
+
 export function billingDate(value: string) {
   const date = new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
   return Number.isNaN(date.getTime())

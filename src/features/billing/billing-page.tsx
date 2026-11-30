@@ -32,6 +32,7 @@ import {
 } from './billing-evidence'
 import {
   BillingCode,
+  BillingCellText,
   BillingEmptyState,
   BillingPagination,
   BillingQueryState,
@@ -111,18 +112,8 @@ function PatientEligibility({ period, cpt }: { period: BillingPeriod; cpt: Billi
           {
             id: 'detail',
             label: 'Findings',
-            value: (row) => (
-              <>
-                {row.reason || (!row.missingRequirements?.length && '—')}
-                {!!row.missingRequirements?.length && (
-                  <ul className="billing-findings">
-                    {row.missingRequirements.map((item, index) => (
-                      <li key={index}>{item}</li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            ),
+            value: (row) =>
+              [row.reason, ...(row.missingRequirements ?? [])].filter(Boolean).join('\n'),
           },
           { id: 'value', label: 'Calculated value', value: (row) => row.calculatedValue },
           {
@@ -137,7 +128,9 @@ function PatientEligibility({ period, cpt }: { period: BillingPeriod; cpt: Billi
               <>
                 {billingDate(row.evaluatedAt)}
                 <span className="billing-secondary">
-                  {t('Rule version {{version}}', { version: row.ruleVersion })}
+                  <BillingCellText
+                    text={t('Rule version {{version}}', { version: row.ruleVersion })}
+                  />
                 </span>
               </>
             ),
@@ -611,10 +604,10 @@ function BillingEligibilityReport({
                   : null
               return (
                 <>
-                  <BillingReportText text={name} />
+                  <BillingCellText text={name} />
                   {organization && (
                     <span className="billing-secondary">
-                      <BillingReportText text={organization} />
+                      <BillingCellText text={organization} />
                     </span>
                   )}
                 </>
@@ -626,7 +619,7 @@ function BillingEligibilityReport({
             id: 'period',
             label: 'Billing period',
             value: (row) => (
-              <BillingReportText
+              <BillingCellText
                 text={`${billingDate(row.periodStart)} – ${billingDate(row.periodEnd)}`}
               />
             ),
@@ -639,7 +632,7 @@ function BillingEligibilityReport({
           {
             id: 'evaluated',
             label: 'Evaluated',
-            value: (row) => <BillingReportText text={billingDate(row.evaluatedAt)} />,
+            value: (row) => <BillingCellText text={billingDate(row.evaluatedAt)} />,
           },
         ]}
         actions={(row) => (
@@ -669,14 +662,6 @@ function BillingEligibilityReport({
         />
       )}
     </section>
-  )
-}
-
-function BillingReportText({ text }: { text: string }) {
-  return (
-    <span className="billing-report-text" title={text}>
-      {text}
-    </span>
   )
 }
 

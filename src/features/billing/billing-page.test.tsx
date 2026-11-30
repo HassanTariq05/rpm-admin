@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/stores/auth-store'
 import { BillingPage } from './billing-page'
+import { BillingCellText } from './billing-ui'
 
 const patientId = '123e4567-e89b-42d3-a456-426614174000'
 const organisationId = '523e4567-e89b-42d3-a456-426614174000'
@@ -16,6 +17,25 @@ const originalAdapter = axios.defaults.adapter
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 3, 10))
+})
+
+it('shows the full text in a tooltip when a billing cell is truncated', async () => {
+  const user = userEvent.setup()
+  const fullText = 'A long documentation entry with details about the patient follow-up.'
+  render(<BillingCellText text={fullText} />)
+  const trigger = screen.getByRole('button', { name: fullText })
+  const preview = screen.getByText(fullText)
+  Object.defineProperties(preview, {
+    clientWidth: { value: 100 },
+    scrollWidth: { value: 350 },
+  })
+  await user.pointer({ target: document.body })
+  await user.hover(trigger)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(fullText)
+  await user.unhover(trigger)
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+  await user.tab()
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(fullText)
 })
 
 async function choose(
@@ -411,7 +431,7 @@ it('completes the billing workflow through the authenticated UI and documented H
     'Evaluated',
     'Actions',
   ])
-  expect(report.getByTitle('Alex Rivera · DEMO-42')).toHaveClass('billing-report-text')
+  expect(report.getByText('Alex Rivera · DEMO-42')).toHaveClass('billing-cell-text')
   expect(screen.getByRole('button', { name: /Eligibility status/ })).toBeInTheDocument()
   expect(screen.getByText('Eligibility status', { selector: '[data-slot=label]' })).toHaveClass(
     'sr-only',

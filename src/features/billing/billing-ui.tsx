@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { Autocomplete, Button, Label, ListBox, SearchField, Table } from '@heroui/react'
+import { Autocomplete, Button, Label, ListBox, SearchField, Table, Tooltip } from '@heroui/react'
 import {
   Activity,
   CalendarDays,
@@ -40,6 +40,7 @@ export function BillingSelect({
   placeholder,
   icon,
   hideLabel,
+  isDisabled,
 }: {
   label: string
   options: BillingOption[]
@@ -51,6 +52,7 @@ export function BillingSelect({
   placeholder?: string
   icon?: ReactNode
   hideLabel?: boolean
+  isDisabled?: boolean
 }) {
   const [selection, setSelection] = useState(defaultValue ?? '')
   const current = value ?? selection
@@ -67,6 +69,7 @@ export function BillingSelect({
       className="billing-field billing-option-width"
       value={selectedKey}
       isRequired={required}
+      isDisabled={isDisabled}
       placeholder={placeholderLabel}
       onChange={(key) => {
         const next = key == null || key === emptyKey ? '' : String(key)
@@ -146,17 +149,62 @@ export function BillingCode({ code, category }: { code: string; category?: strin
   )
 }
 
+export function BillingCellText({ text }: { text: string }) {
+  const preview = useRef<HTMLSpanElement>(null)
+  const [isOpen, setOpen] = useState(false)
+
+  return (
+    <Tooltip
+      delay={300}
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        const element = preview.current
+        setOpen(open && !!element && element.scrollWidth > element.clientWidth)
+      }}
+    >
+      <Tooltip.Trigger<'span'>
+        render={(props) => <span {...props} />}
+        tabIndex={0}
+        className="billing-cell-text-trigger"
+      >
+        <span ref={preview} className="billing-cell-text">
+          {text}
+        </span>
+      </Tooltip.Trigger>
+      <Tooltip.Content className="billing-cell-tooltip">{text}</Tooltip.Content>
+    </Tooltip>
+  )
+}
+
+const longTextColumns = new Set([
+  'detail',
+  'details',
+  'reason',
+  'outcome',
+  'notes',
+  'description',
+  'device',
+  'provider',
+  'source',
+])
+
 function BillingCellValue({ column, value }: { column: string; value: ReactNode }) {
   if (value == null || value === '') return <span className="text-muted">—</span>
+  const content =
+    typeof value === 'string' && longTextColumns.has(column) ? (
+      <BillingCellText text={value} />
+    ) : (
+      value
+    )
   const style = billingCellStyles[column]
-  if (!style) return value
+  if (!style) return content
   const [Icon, tone] = style
   return (
     <span className={`billing-cell-value admin-tone-${tone}`}>
       <span className="billing-cell-icon">
         <Icon size={13} aria-hidden="true" />
       </span>
-      <span className="min-w-0">{value}</span>
+      <span className="min-w-0">{content}</span>
     </span>
   )
 }

@@ -64,6 +64,15 @@ export function useUpdatePatient() {
     'Patient updated',
   )
 }
+export function useAssociatePatientProvider() {
+  const service = usePatientService()
+  return usePatientMutation(
+    'update',
+    ({ patientId, providerUserId }: { patientId: string; providerUserId: string }) =>
+      service.associateProvider(patientId, providerUserId),
+    'Provider associated with patient.',
+  )
+}
 export function useDeletePatient() {
   return usePatientMutation('delete', usePatientService().remove, 'Patient deleted')
 }

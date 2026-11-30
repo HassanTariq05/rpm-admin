@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   saveContacts: vi.fn(),
   saveIcd10: vi.fn(),
+  setup: vi.fn(),
+  associate: vi.fn(),
   linkedIcd10: [] as { code: string; description: string; category: string }[],
   catalogIcd10: vi.fn(),
   superAdmin: false,
@@ -55,8 +57,28 @@ vi.mock('./device-scan-handoff', () => ({
   ),
 }))
 vi.mock('@/hooks/use-patients', () => ({
+  useAssociatePatientProvider: () => ({ mutateAsync: state.associate, isPending: false }),
   useCreatePatient: () => ({ mutateAsync: state.create, isPending: state.creating }),
   useUpdatePatient: () => ({ mutateAsync: state.update, isPending: state.updating }),
+}))
+vi.mock('@/hooks/use-billing', () => ({
+  useBillingMutation: () => ({ isPending: false, mutateAsync: state.setup }),
+}))
+vi.mock('@/hooks/use-users', () => ({
+  useUsersByRoleName: () => ({
+    data: [
+      {
+        id: 'provider-1',
+        name: 'Dr. Jordan Patel',
+        organisationId: '223e4567-e89b-42d3-a456-426614174000',
+      },
+      {
+        id: 'provider-2',
+        name: 'Dr. Avery Chen',
+        organisationId: '323e4567-e89b-42d3-a456-426614174000',
+      },
+    ],
+  }),
 }))
 vi.mock('@/hooks/use-administration', () => ({
   useAdminScope: () => ({
@@ -65,7 +87,15 @@ vi.mock('@/hooks/use-administration', () => ({
     orgId: '223e4567-e89b-42d3-a456-426614174000',
     user: {
       id: 'viewer',
-      permissions: ['patients.read', 'patients.create', 'patients.update', 'patients.delete'],
+      organisation: { id: '223e4567-e89b-42d3-a456-426614174000' },
+      permissions: [
+        'patients.read',
+        'patients.create',
+        'patients.update',
+        'patients.delete',
+        'billing.read',
+        'billing.create',
+      ],
     },
   }),
 }))
@@ -91,6 +121,8 @@ beforeEach(() => {
   state.assigning = false
   state.create.mockResolvedValue(savedPatient)
   state.update.mockResolvedValue(savedPatient)
+  state.setup.mockReset().mockResolvedValue({})
+  state.associate.mockReset().mockResolvedValue(undefined)
   state.assign.mockResolvedValue({})
   state.saveContacts.mockReset().mockResolvedValue(undefined)
   state.saveIcd10.mockReset().mockResolvedValue(undefined)
@@ -127,6 +159,190 @@ async function fillDemographics() {
   await user.click(screen.getByRole('button', { name: 'Select sex Sex' }))
   await user.click(screen.getByRole('option', { name: 'Male' }))
 }
+async function saveNewPatient(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('tab', { name: 'ICD-10' }))
+  await user.click(screen.getByRole('button', { name: 'Save Patient' }))
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Enrollment' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    ),
+  )
+}
+
+async function expectAssignmentTab() {
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Assign Device' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    ),
+  )
+}
+
+async function completeEnrollment(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /select a provider/i }))
+  await user.click(screen.getByRole('option', { name: 'Dr. Jordan Patel' }))
+  await user.click(screen.getByRole('button', { name: 'Save enrollment' }))
+  await expectAssignmentTab()
+}
+
+it('saves the enrollment provider and retries setup with the saved patient ID', async () => {
+  const user = userEvent.setup()
+  const onClose = vi.fn()
+  state.setup.mockRejectedValueOnce(new Error('Setup unavailable'))
+  render(<PatientEditor onSaved={vi.fn()} onClose={onClose} />)
+  expect(screen.getByRole('tab', { name: 'Enrollment' })).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.queryByRole('button', { name: 'Save Patient' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByText('First name is required')).toBeInTheDocument()
+  expect(state.create).not.toHaveBeenCalled()
+  await fillDemographics()
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Contact' })).toHaveAttribute('aria-selected', 'true'),
+  )
+  const contact = within(screen.getByRole('group', { name: 'Emergency contact 1' }))
+  const email = contact.getByRole('textbox', { name: 'Email' })
+  await user.type(email, 'invalid')
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument()
+  await user.clear(email)
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'true'),
+  )
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'ICD-10' })).toHaveAttribute('aria-selected', 'true'),
+  )
+  expect(state.create).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Save Patient' }))
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Enrollment' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    ),
+  )
+  expect(onClose).not.toHaveBeenCalled()
+  expect(state.create).toHaveBeenCalledOnce()
+  expect(state.setup).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(onClose).not.toHaveBeenCalled()
+  expect(screen.getByText('Provider').parentElement).toHaveAttribute('data-required', 'true')
+  expect(screen.getByText('Provider')).toHaveTextContent(/^Provider$/)
+  await user.click(screen.getByRole('button', { name: 'Save enrollment' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Select a provider')
+  expect(state.associate).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('heading', { name: 'Patient Preferences (Optional)' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/Initial setup code \(99453\) will be indicated/)).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Phone number' })).toHaveValue('')
+  expect(screen.getByRole('textbox', { name: 'Email address' })).toHaveValue('')
+  for (const section of ['Initial Enrollment', 'Device setup and education']) {
+    expect(screen.queryByRole('heading', { name: section })).not.toBeInTheDocument()
+  }
+  await user.click(screen.getByRole('button', { name: /select a provider/i }))
+  expect(screen.queryByRole('option', { name: 'Dr. Avery Chen' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('option', { name: 'Dr. Jordan Patel' }))
+  await user.click(screen.getByRole('checkbox', { name: /consents to be enrolled/i }))
+  await user.click(screen.getByRole('button', { name: 'Save enrollment' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('billing request failed')
+  expect(state.associate).toHaveBeenCalledWith({
+    patientId: savedPatient.id,
+    providerUserId: 'provider-1',
+  })
+  expect(state.associate.mock.invocationCallOrder[0]).toBeLessThan(
+    state.setup.mock.invocationCallOrder[0]!,
+  )
+  expect(state.update).not.toHaveBeenCalled()
+  expect(state.setup).toHaveBeenCalledWith({
+    patientId: savedPatient.id,
+    setupDate: today(getLocalTimeZone()).toString(),
+    educationCompleted: true,
+    educationNotes: 'Enrollment, initial RPM setup and patient education on equipment(s) use.',
+    organisationId: savedPatient.organisationId,
+    performedBy: 'viewer',
+  })
+  await user.click(screen.getByRole('button', { name: 'Save enrollment' }))
+  await expectAssignmentTab()
+  expect(onClose).not.toHaveBeenCalled()
+  for (const name of ['Basic Info', 'Contact', 'Notes', 'ICD-10', 'Enrollment']) {
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-disabled', 'true')
+  }
+  expect(await screen.findByText(`QR scan ready for ${savedPatient.id}`)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Finish' }))
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(state.create).toHaveBeenCalledOnce()
+  expect(state.associate).toHaveBeenCalledOnce()
+  expect(state.setup).toHaveBeenCalledTimes(2)
+})
+
+it('records setup with educationCompleted false when the checkbox is unchecked', async () => {
+  const user = userEvent.setup()
+  const onClose = vi.fn()
+  render(<PatientEditor onSaved={vi.fn()} onClose={onClose} />)
+  await fillDemographics()
+  await user.click(screen.getByRole('tab', { name: 'Contact' }))
+  fireEvent.change(screen.getAllByRole('textbox', { name: 'Phone number' })[0]!, {
+    target: { value: '5551234567' },
+  })
+  fireEvent.change(screen.getAllByRole('textbox', { name: 'Email' })[0]!, {
+    target: { value: 'alex@example.test' },
+  })
+  await saveNewPatient(user)
+  const phone = screen.getByRole('textbox', { name: 'Phone number' })
+  const email = screen.getByRole('textbox', { name: 'Email address' })
+  expect(phone).toHaveValue('(555) 123-4567')
+  expect(email).toHaveValue('alex@example.test')
+  expect(phone).toHaveAttribute('readonly')
+  expect(email).toHaveAttribute('readonly')
+  const communication = screen.getByRole('checkbox', {
+    name: 'The communication methods the patient has consented to for remote monitoring:',
+  })
+  expect(communication).not.toBeChecked()
+  await user.click(communication)
+  expect(communication).toBeChecked()
+  expect(phone).toHaveValue('(555) 123-4567')
+  expect(email).toHaveValue('alex@example.test')
+  await user.click(screen.getByRole('button', { name: /select a provider/i }))
+  await user.click(screen.getByRole('option', { name: 'Dr. Jordan Patel' }))
+  await user.click(screen.getByRole('button', { name: 'Save enrollment' }))
+  await expectAssignmentTab()
+  expect(onClose).not.toHaveBeenCalled()
+  expect(state.associate).toHaveBeenCalledWith({
+    patientId: savedPatient.id,
+    providerUserId: 'provider-1',
+  })
+  expect(state.setup).toHaveBeenCalledWith(
+    expect.objectContaining({
+      patientId: savedPatient.id,
+      educationCompleted: false,
+      educationNotes: 'Enrollment, initial RPM setup and patient education on equipment(s) use.',
+    }),
+  )
+  expect(state.update).not.toHaveBeenCalled()
+  expect(JSON.stringify(state.setup.mock.calls)).not.toMatch(/5551234567|alex@example\.test/)
+})
+
+it('keeps Enrollment out of the existing-patient editor', async () => {
+  const user = userEvent.setup()
+  render(
+    <PatientEditor
+      record={{ ...savedPatient, dob: '2000-01-01', gender: 'female' }}
+      onSaved={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  )
+  expect(screen.queryByRole('tab', { name: 'Enrollment' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(state.update).toHaveBeenCalledOnce())
+  expect(state.associate).not.toHaveBeenCalled()
+  expect(state.setup).not.toHaveBeenCalled()
+})
+
 it('creates an inactive patient with calculated BMI, allergies and emergency contacts', async () => {
   const user = userEvent.setup()
   const onSaved = vi.fn(),
@@ -300,7 +516,7 @@ it('creates an inactive patient with calculated BMI, allergies and emergency con
   notes.querySelector('p')!.textContent = 'Intake complete'
   await waitFor(() => expect(screen.queryByText('Enter notes')).not.toBeInTheDocument())
   expect(screen.queryByRole('button', { name: /Organization/ })).not.toBeInTheDocument()
-  fireEvent.submit(document.getElementById('patient-api-form')!)
+  await saveNewPatient(user)
   await waitFor(() => expect(state.create).toHaveBeenCalled())
   expect(state.create.mock.calls[0]![0]).toMatchObject({
     firstName: 'Alex',
@@ -359,6 +575,9 @@ it('creates an inactive patient with calculated BMI, allergies and emergency con
     ],
   })
   expect(onSaved).toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+  await completeEnrollment(user)
+  await user.click(screen.getByRole('button', { name: 'Finish' }))
   await waitFor(() => expect(onClose).toHaveBeenCalled())
 })
 it('preserves entered details when saving fails', async () => {
@@ -366,8 +585,11 @@ it('preserves entered details when saving fails', async () => {
   const onClose = vi.fn()
   render(<PatientEditor onSaved={vi.fn()} onClose={onClose} />)
   await fillDemographics()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('tab', { name: 'ICD-10' }))
   fireEvent.submit(document.getElementById('patient-api-form')!)
   await waitFor(() => expect(state.create).toHaveBeenCalled())
+  await user.click(screen.getByRole('tab', { name: 'Basic Info' }))
   expect(screen.getByLabelText(/First name/)).toHaveValue('Alex')
   expect(onClose).not.toHaveBeenCalled()
 })
@@ -440,6 +662,10 @@ it('offers every organization to Super Admin', async () => {
   const user = userEvent.setup()
   render(<PatientEditor onSaved={vi.fn()} onClose={vi.fn()} />)
   const organization = screen.getByRole('button', { name: /Organization/ })
+  expect(screen.getByText('Organization').parentElement).toHaveAttribute('data-required', 'true')
+  expect(screen.getByText('Organization')).toHaveTextContent(/^Organization$/)
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByText('Choose an organization.')).toBeInTheDocument()
   const allergies = screen.getByRole('button', { name: /Any Known Allergies$/i })
   expect(organization.compareDocumentPosition(allergies) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
     Node.DOCUMENT_POSITION_FOLLOWING,
@@ -499,7 +725,7 @@ it('shows validation for a partially entered emergency contact', async () => {
   fireEvent.change(contact.getByRole('textbox', { name: 'Email' }), {
     target: { value: 'invalid' },
   })
-  await user.click(screen.getByRole('tab', { name: 'Notes' }))
+  await user.click(screen.getByRole('tab', { name: 'ICD-10' }))
   fireEvent.submit(document.getElementById('patient-api-form')!)
   expect(await screen.findByText('Enter a valid phone number (7–15 digits).')).toBeInTheDocument()
   expect(screen.getByText('Enter a valid email address')).toBeInTheDocument()
@@ -525,7 +751,7 @@ it('returns to the tab with missing required fields and preserves values when sw
   fireEvent.change(screen.getAllByRole('combobox', { name: 'Address' })[0]!, {
     target: { value: 'Draft address' },
   })
-  await user.click(screen.getByRole('tab', { name: 'Notes' }))
+  await user.click(screen.getByRole('tab', { name: 'ICD-10' }))
   fireEvent.submit(document.getElementById('patient-api-form')!)
   await waitFor(() =>
     expect(screen.getByRole('tab', { name: 'Basic Info' })).toHaveAttribute(
@@ -629,7 +855,8 @@ it('saves the patient before assigning the selected device using the returned pa
   const close = vi.fn()
   render(<PatientEditor onSaved={vi.fn()} onClose={close} />)
   await fillDemographics()
-  await user.click(screen.getByRole('tab', { name: 'Assign Device' }))
+  await saveNewPatient(user)
+  await completeEnrollment(user)
   await user.type(await screen.findByRole('textbox', { name: 'IMEI' }), '864370061571354')
   await user.click(await screen.findByRole('button', { name: 'Save and Assign Device' }))
   await waitFor(() =>
@@ -642,7 +869,7 @@ it('saves the patient before assigning the selected device using the returned pa
   expect(state.create.mock.invocationCallOrder[0]).toBeLessThan(
     state.assign.mock.invocationCallOrder[0]!,
   )
-  expect(close).toHaveBeenCalledOnce()
+  await waitFor(() => expect(close).toHaveBeenCalledOnce())
 })
 it('keeps the saved patient and device draft when assignment fails, then retries without creating a duplicate', async () => {
   const user = userEvent.setup()
@@ -650,7 +877,8 @@ it('keeps the saved patient and device draft when assignment fails, then retries
   const close = vi.fn()
   render(<PatientEditor onSaved={vi.fn()} onClose={close} />)
   await fillDemographics()
-  await user.click(screen.getByRole('tab', { name: 'Assign Device' }))
+  await saveNewPatient(user)
+  await completeEnrollment(user)
   await user.type(await screen.findByRole('textbox', { name: 'IMEI' }), '864370061571354')
   await user.click(await screen.findByRole('button', { name: 'Save and Assign Device' }))
   await waitFor(() => expect(state.assign).toHaveBeenCalledTimes(1))
@@ -662,15 +890,17 @@ it('keeps the saved patient and device draft when assignment fails, then retries
   expect(state.update).not.toHaveBeenCalled()
   expect(state.assign).toHaveBeenCalledTimes(2)
 })
-it('offers Save Patient until a valid device is supplied and enables QR scanning after that save', async () => {
+it('enables device scanning after enrollment', async () => {
   const user = userEvent.setup()
   const close = vi.fn()
   render(<PatientEditor onSaved={vi.fn()} onClose={close} />)
   await fillDemographics()
-  await user.click(screen.getByRole('tab', { name: 'Assign Device' }))
-  expect(screen.getByRole('button', { name: 'Save Patient' })).toBeInTheDocument()
-  expect(screen.queryByText(/QR scan ready for/)).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Save Patient' }))
+  expect(screen.getByRole('tab', { name: 'Assign Device' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await saveNewPatient(user)
+  await completeEnrollment(user)
   expect(await screen.findByText(`QR scan ready for ${savedPatient.id}`)).toBeInTheDocument()
   expect(close).not.toHaveBeenCalled()
   expect(state.create).toHaveBeenCalledOnce()

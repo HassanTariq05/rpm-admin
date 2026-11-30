@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PatientRecord } from '@/services/patient-services/patient-services'
 import type { PatientContact } from '@/services/patient-services/patient-contact-services'
+
 vi.mock('@/hooks/use-patient-icd10', () => ({
   usePatientIcd10: () => ({}),
   useSavePatientIcd10: () => ({ mutateAsync: vi.fn(), reset: vi.fn() }),
@@ -76,7 +77,9 @@ vi.mock('@/hooks/use-device-assignment-tokens', () => ({
   }),
   useAssignmentToken: () => ({ data: undefined, isError: false }),
 }))
+vi.mock('@/hooks/use-billing', () => ({ useBillingMutation: () => ({ isPending: false }) }))
 vi.mock('@/hooks/use-patients', () => ({
+  useAssociatePatientProvider: () => ({ isPending: false }),
   usePatient: (id: string) => {
     state.detail(id)
     return {
@@ -455,5 +458,6 @@ it.each([
   expect(screen.queryByRole('menuitem', { name: 'Interactive Report' })).not.toBeInTheDocument()
   expect(!!screen.queryByRole('menuitem', { name: 'Edit' })).toBe(update)
   expect(!!screen.queryByRole('menuitem', { name: 'Assign Device' })).toBe(update)
+  expect(screen.queryByRole('menuitem', { name: 'Enroll Patient' })).not.toBeInTheDocument()
   expect(!!screen.queryByRole('menuitem', { name: 'Delete' })).toBe(remove)
 })

@@ -281,13 +281,32 @@
   padding-block: 10px;
   font-size: 12px;
   vertical-align: middle;
-  overflow-wrap: anywhere;
 }
 .billing-table .table__row:last-child :is(.table__cell, .table__row-header) {
   border-bottom: 0;
 }
-.billing-table :is([data-billing-column='detail'], [data-billing-column='reason']) {
+.billing-table
+  :is(
+    [data-billing-column='detail'],
+    [data-billing-column='details'],
+    [data-billing-column='reason'],
+    [data-billing-column='description'],
+    [data-billing-column='notes']
+  ) {
+  --billing-cell-preview: clamp(12rem, 35vw, 28rem);
   min-width: 12rem;
+}
+.billing-table [data-billing-column='outcome'] {
+  min-width: 9rem;
+}
+.billing-table
+  :is(
+    [data-billing-column='when'],
+    [data-billing-column='minutes'],
+    [data-billing-column='count'],
+    [data-billing-column='value']
+  ) {
+  white-space: nowrap;
 }
 .billing-table .billing-secondary {
   font-size: 10px;
@@ -301,12 +320,37 @@
 .billing-eligibility-report .billing-table [data-billing-column='reason'] {
   min-width: 11rem;
 }
-.billing-report-text {
+.billing-eligibility-report
+  :is(
+    [data-billing-column='patient'],
+    [data-billing-column='period'],
+    [data-billing-column='evaluated']
+  ) {
+  --billing-cell-preview: clamp(9rem, 14cqi, 13rem);
+}
+.billing-cell-text-trigger {
   display: block;
-  max-inline-size: clamp(9rem, 14cqi, 13rem);
+  min-inline-size: 0;
+  max-inline-size: var(--billing-cell-preview, 14rem);
+}
+.billing-cell-text-trigger:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.billing-cell-text {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.billing-cell-tooltip.tooltip {
+  max-inline-size: min(34rem, calc(100vw - 2rem));
+  max-block-size: min(55vh, 22rem);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
 }
 .billing-table .billing-row-actions {
   white-space: nowrap;
@@ -316,6 +360,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+}
+.billing-cell-value {
+  max-inline-size: 100%;
 }
 .billing-cell-icon {
   display: grid;
@@ -341,12 +388,6 @@
   font-size: 10px;
   font-weight: 600;
 }
-.billing-findings {
-  margin-top: 0.3rem;
-  padding-inline-start: 1rem;
-  list-style: disc;
-}
-
 .billing-status {
   --billing-status-color: var(--muted);
   display: inline-flex;
