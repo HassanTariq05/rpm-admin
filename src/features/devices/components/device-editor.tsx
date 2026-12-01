@@ -1,7 +1,6 @@
 import { Form, Formik, useField } from 'formik'
 import { useRef, useState, type ReactNode } from 'react'
 import { DeviceScanHandoff } from '@/features/patients/components/device-scan-handoff'
-import { VendorSkuField } from '@/features/orders/components/order-lookup-fields'
 import type { DeviceLabelFields } from '@/features/patients/device-scanning/label-parser'
 import { Autocomplete, FieldError, Label, ListBox, SearchField } from '@heroui/react'
 import * as Yup from 'yup'
@@ -29,6 +28,7 @@ import {
   type DeviceValues,
 } from '../devices'
 import type { ApiDevice } from '@/services/device-services/device-services'
+import { DeviceSkuSearch } from './device-sku-search'
 
 const schema = Yup.object({
   deviceModel: Yup.string().trim(),
@@ -257,6 +257,26 @@ export function DeviceEditor({
                   edited.current.add(target.name)
               }}
             >
+              <DeviceSkuSearch
+                source={skuSource(values.vendor)}
+                value={values.sku ?? ''}
+                disabled={pending || isSubmitting}
+                onSelect={(sku) => {
+                  const model = sku.model?.trim()
+                  const catalogType = normalizeType(sku.deviceType)
+                  const type = deviceTypes.find((label) => label === catalogType)
+                  edited.current.add('vendor')
+                  if (model) edited.current.add('deviceModel')
+                  if (type) edited.current.add('deviceType')
+                  void setValues((current) => ({
+                    ...current,
+                    vendor: skuSource(current.vendor) === sku.source ? current.vendor : sku.source,
+                    sku: sku.sku,
+                    ...(model ? { deviceModel: model } : {}),
+                    ...(type ? { deviceType: typeValues[type] } : {}),
+                  }))
+                }}
+              />
               <DeviceChoiceField
                 disabled={pending || isSubmitting}
                 icon={<Building2 size={17} className="admin-icon-amber" />}
@@ -286,27 +306,6 @@ export function DeviceEditor({
                   ],
                   record?.vendor,
                 )}
-              />
-              <VendorSkuField
-                name="sku"
-                label="SKU"
-                source={skuSource(values.vendor)}
-                value={values.sku ?? ''}
-                disabled={pending || isSubmitting}
-                onSkuSelect={(sku) => {
-                  const model = sku.model?.trim()
-                  const catalogType = normalizeType(sku.deviceType)
-                  const type = deviceTypes.find((label) => label === catalogType)
-                  edited.current.add('vendor')
-                  if (model) edited.current.add('deviceModel')
-                  if (type) edited.current.add('deviceType')
-                  void setValues((current) => ({
-                    ...current,
-                    sku: sku.sku,
-                    ...(model ? { deviceModel: model } : {}),
-                    ...(type ? { deviceType: typeValues[type] } : {}),
-                  }))
-                }}
               />
               <FormTextField
                 name="deviceModel"

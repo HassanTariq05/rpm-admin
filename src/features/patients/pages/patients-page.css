@@ -1351,7 +1351,7 @@
 .patient-report-sidebar-tab-list {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
   gap: 4px;
   padding: 5px;
@@ -1392,6 +1392,16 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.patient-report-provider-notes {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.patient-report-notes.patient-report-provider-editor {
+  flex: none;
+  border-top: 1px solid var(--border);
+}
 .patient-report-note {
   min-width: 0;
   padding: 5px 2px;
@@ -1399,6 +1409,27 @@
 }
 .patient-report-note:last-child {
   border-bottom: 0;
+}
+.patient-report-activity-item {
+  --activity-accent: var(--muted);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-block: 8px;
+}
+.patient-report-activity-item[data-source='billing'] {
+  --activity-accent: var(--admin-amber, var(--warning));
+}
+.patient-report-activity-item[data-source='patient'] {
+  --activity-accent: var(--editor-violet);
+}
+.patient-report-activity-item[data-source='device'] {
+  --activity-accent: var(--success);
+}
+.patient-report-activity-icon {
+  margin-block-start: 1px;
+  color: var(--activity-accent);
 }
 .patient-report-notes:not([hidden]) {
   display: flex;
@@ -1426,12 +1457,41 @@
 }
 .patient-report-log-action {
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-start;
 }
-.patient-report-log-action > .button {
-  margin-inline-start: auto;
-  padding-inline: 9px;
+.patient-report-log-provider {
+  flex: 0 1 9rem;
+  min-width: 0;
+}
+.patient-report-log-provider .billing-field.billing-option-width {
+  width: 100%;
+}
+.patient-report-log-provider .billing-select-trigger {
+  min-height: 32px;
+  height: 32px;
+  padding-inline: 8px;
   font-size: 12px;
+}
+.patient-report-log-provider .autocomplete__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patient-report-log-date {
+  display: flex;
+  flex: 1 0 3.75rem;
+  justify-content: center;
+}
+.patient-report-log-date .patient-report-log-date-trigger {
+  min-height: 32px;
+  padding-inline: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.patient-report-log-date .patient-report-log-date-trigger:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .patient-report-log-modes > .button {
   flex: 1 1 0;
@@ -1520,6 +1580,9 @@
   line-height: 1.5;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.patient-report-notes.patient-report-provider-editor .patient-rich-text-content {
+  block-size: clamp(3.5rem, 12dvh, 5.5rem);
 }
 .patient-report-notes .patient-rich-text-content p {
   margin-bottom: 4px;

@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   deleteError: null as unknown,
   create: vi.fn(),
   update: vi.fn(),
+  assign: vi.fn(),
+  patients: vi.fn(),
   remove: vi.fn(),
   resetDelete: vi.fn(),
   refetch: vi.fn(),
@@ -39,7 +41,17 @@ vi.mock('@/hooks/use-order-lookups', () => ({
               source,
             },
           ]
-        : [],
+        : source === 'smart_meter'
+          ? [
+              {
+                sku: 'SMiS-12C',
+                name: 'iScale PLUS 12 Months Commercial Membership',
+                model: 'iScale PLUS',
+                deviceType: 'Weight',
+                source,
+              },
+            ]
+          : [],
     isPending: false,
     isFetching: false,
   }),
@@ -75,6 +87,29 @@ vi.mock('@/hooks/use-administration', () => ({
 }))
 vi.mock('@/hooks/use-organizations', () => ({
   useOrganizations: () => ({ data: [northClinic, southClinic] }),
+}))
+vi.mock('@/hooks/use-patients', () => ({
+  usePatients: (organisationId?: string) => {
+    state.patients(organisationId)
+    return {
+      data: [
+        {
+          id: 'patient-north',
+          firstName: 'Alex',
+          lastName: 'Rivera',
+          mrn: 'N-42',
+          organisationId: northClinic.id,
+        },
+        {
+          id: 'patient-south',
+          firstName: 'Morgan',
+          lastName: 'Lee',
+          mrn: 'S-12',
+          organisationId: southClinic.id,
+        },
+      ],
+    }
+  },
 }))
 vi.mock('@/hooks/use-devices', () => ({
   useDevices: (organisationId?: string) => {
@@ -124,6 +159,7 @@ vi.mock('@/hooks/use-devices', () => ({
   },
   useCreateDevice: () => ({ mutateAsync: state.create, isPending: state.createPending }),
   useUpdateDevice: () => ({ mutateAsync: state.update, isPending: state.updatePending }),
+  useAssignDevice: () => ({ mutateAsync: state.assign, isPending: false }),
   useDeleteDevice: () => ({
     mutateAsync: state.remove,
     isPending: state.deletePending,
@@ -150,6 +186,7 @@ beforeEach(() => {
   })
   state.create.mockResolvedValue(deviceFixture)
   state.update.mockResolvedValue(deviceFixture)
+  state.assign.mockResolvedValue({ device: deviceFixture, assignment: null })
   state.remove.mockResolvedValue(deviceFixture)
 })
 afterEach(() => {
@@ -172,8 +209,31 @@ it.each([
     expect(dialog.getByRole('heading', { name: 'Device details' })).toBeInTheDocument()
     expect(!!dialog.queryByRole('button', { name: 'Edit device' })).toBe(update)
     expect(!!dialog.queryByRole('button', { name: 'Delete device' })).toBe(remove)
+    expect(dialog.queryByRole('button', { name: 'Assign patient' })).not.toBeInTheDocument()
   },
 )
+
+it('assigns an unassigned device from its detail dialog using the device organization', async () => {
+  state.permissions.push('patients.read', 'patients.update')
+  const user = userEvent.setup()
+  render(<DevicesPage linkedDeviceId={deviceFixture.id} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Device details' }))
+  const assign = await dialog.findByRole('button', { name: 'Assign patient' })
+  expect(assign).toBeDisabled()
+  expect(state.patients).toHaveBeenCalledWith(northClinic.id)
+  await user.click(dialog.getByRole('button', { name: /Assigned patient/ }))
+  const list = within(await screen.findByRole('listbox'))
+  expect(list.queryByRole('option', { name: /Morgan Lee/ })).not.toBeInTheDocument()
+  await user.type(screen.getByRole('searchbox', { name: 'Search patients' }), 'N-42')
+  await user.click(list.getByRole('option', { name: 'Alex Rivera · N-42' }))
+  expect(state.assign).not.toHaveBeenCalled()
+  await user.click(assign)
+  await waitFor(() =>
+    expect(state.assign).toHaveBeenCalledWith({ id: deviceFixture.id, patientId: 'patient-north' }),
+  )
+  expect(await dialog.findByRole('link', { name: 'Alex Rivera' })).toBeInTheDocument()
+  expect(dialog.queryByRole('button', { name: 'Assign patient' })).not.toBeInTheDocument()
+})
 
 it('dismisses an open delete confirmation if Delete is revoked', async () => {
   const { rerender } = render(<DevicesPage linkedDeviceId="device-0" />)
@@ -229,6 +289,7 @@ it('fetches details and submits only documented fields on edit', async () => {
   expect(detail.getByText('North Clinic')).toBeInTheDocument()
   fireEvent.click(detail.getByRole('button', { name: 'Edit device' }))
   const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByPlaceholderText('Search by name')).toBeInTheDocument()
   fireEvent.change(dialog.getByRole('textbox', { name: 'Model' }), {
     target: { value: 'Updated model' },
   })
@@ -347,17 +408,33 @@ it('fills model and device type from a selected SKU and supports manual override
   render(<DevicesPage />)
   await user.click(screen.getByRole('button', { name: 'Add Device' }))
   const dialog = within(await screen.findByRole('dialog'))
-  await user.click(dialog.getByRole('button', { name: /Vendor/ }))
-  await user.type(screen.getByRole('searchbox', { name: 'Search Vendor' }), 'pyl')
-  expect(screen.queryByRole('option', { name: 'SmartMeter' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('option', { name: 'Pylo' }))
-  await user.click(dialog.getByRole('button', { name: /SKU/ }))
-  await user.type(screen.getByRole('searchbox', { name: 'Search SKU' }), 'PY-802-LTE')
-  await user.click(screen.getByRole('option', { name: 'Pylo BPM 802-LTE · PY-802-LTE' }))
+  const skuSearch = dialog.getByPlaceholderText('Search by name')
+  expect(skuSearch.parentElement?.querySelector('.device-sku-search-icon svg')).toBeInTheDocument()
+  expect(dialog.queryByRole('option')).not.toBeInTheDocument()
+  await user.type(skuSearch, 'PY-802-LTE')
+  expect(await screen.findByText('No matching SKUs.')).toBeVisible()
+  await user.clear(skuSearch)
+  await user.type(skuSearch, 'pylo bpm')
+  const option = await screen.findByRole('option', { name: /Pylo BPM 802-LTE/ })
+  expect(within(option).getByText('Pylo', { exact: true })).toBeVisible()
+  await user.click(option)
+  expect(dialog.getByPlaceholderText('Search by name')).toHaveValue('Pylo BPM 802-LTE')
+  expect(
+    dialog.getByRole('button', { name: /Vendor/ }).closest('[data-slot=autocomplete-trigger]'),
+  ).toHaveTextContent('Pylo')
   expect(dialog.getByRole('textbox', { name: 'Model' })).toHaveValue('802-LTE')
   expect(
     dialog.getByRole('button', { name: /Device type/ }).closest('[data-slot=autocomplete-trigger]'),
   ).toHaveTextContent('Blood pressure')
+  await user.clear(skuSearch)
+  await user.type(skuSearch, 'iscale')
+  const smartOption = await screen.findByRole('option', { name: /iScale PLUS/ })
+  expect(within(smartOption).getByText('Smart Meter', { exact: true })).toBeVisible()
+  await user.click(smartOption)
+  expect(
+    dialog.getByRole('button', { name: /Vendor/ }).closest('[data-slot=autocomplete-trigger]'),
+  ).toHaveTextContent('SmartMeter')
+  expect(dialog.getByRole('textbox', { name: 'Model' })).toHaveValue('iScale PLUS')
   await user.click(dialog.getByRole('button', { name: /Device type/ }))
   await user.type(screen.getByRole('searchbox', { name: 'Search Device type' }), 'weight')
   await user.click(screen.getByRole('option', { name: 'Weight' }))
@@ -369,9 +446,9 @@ it('fills model and device type from a selected SKU and supports manual override
   await waitFor(() =>
     expect(state.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        vendor: 'pylo',
-        sku: 'PY-802-LTE',
-        deviceModel: '802-LTE',
+        vendor: 'smart_meter',
+        sku: 'SMiS-12C',
+        deviceModel: 'iScale PLUS',
         deviceType: 'scale',
         isActive: false,
       }),

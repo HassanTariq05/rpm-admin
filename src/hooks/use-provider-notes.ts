@@ -1,5 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAdminScope } from '@/hooks/use-administration'
+import { patientActivityKey } from '@/hooks/use-patient-activity'
 import {
   canReadInteractiveReport,
   PatientPermissionError,
@@ -53,6 +54,7 @@ export function useProviderNoteActions(patientId: string) {
       }
     },
     onSuccess: (note, action) => {
+      void client.invalidateQueries({ queryKey: patientActivityKey(patientId) })
       client.setQueryData<ProviderNote[]>(queryKey, (current) => {
         if (!current) return undefined
         if (action.type === 'delete') return current.filter(({ id }) => id !== action.id)

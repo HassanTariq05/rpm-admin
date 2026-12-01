@@ -37,7 +37,7 @@ import type { PatientRecord } from '@/services/patient-services/patient-services
 import type { ApiDevice } from '@/services/device-services/device-services'
 import type { DeviceReading } from '@/services/reading-services/reading-services'
 import { dateFormatter, numberFormatter, translate as t, useAppTranslation } from '@/i18n'
-import { canReadInteractiveReport } from '../patient-permissions'
+import { canReadInteractiveReport, patientPermissions } from '../patient-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 import { downloadReportPdf, printReportPdf } from '@/features/reports/download-report-pdf'
 import { providerNoteLines, providerNoteTimestamp, readingSummaryNote } from '../report-notes'
@@ -451,16 +451,31 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
         </div>
         <FormikProvider value={notesForm}>
           <PatientDoctorNotes
+            key={record.id}
+            patientId={record.id}
+            organisationId={record.organisationId ?? undefined}
             history={noteHistory}
+            canManage={patientPermissions(user).update}
             billingLog={
-              canLog && (
-                <PatientReportBillingLog
-                  key={record.id}
-                  patientId={record.id}
-                  organisationId={record.organisationId ?? undefined}
-                  notes={notesForm.values.notes}
-                />
-              )
+              canLog
+                ? (editor) => (
+                    <PatientReportBillingLog
+                      key={record.id}
+                      patientId={record.id}
+                      organisationId={record.organisationId ?? undefined}
+                      notes={notesForm.values.notes}
+                      onLogged={(submittedNotes) => {
+                        void setFieldValue(
+                          'notes',
+                          (current: string) => (current === submittedNotes ? '' : current),
+                          false,
+                        )
+                      }}
+                    >
+                      {editor}
+                    </PatientReportBillingLog>
+                  )
+                : undefined
             }
             generatingSummary={aiSummary.status === 'loading'}
             summaryWarning={summaryWarning}

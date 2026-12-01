@@ -75,9 +75,15 @@ it('uses all-patient listing only for Super Admin', async () => {
   expect(state.getAll).toHaveBeenCalled()
   expect(state.getByOrgId).not.toHaveBeenCalled()
 })
+it('uses the requested organization for a scoped Super Admin lookup', async () => {
+  const { result } = renderHook(() => usePatients('org-b'), setup())
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(state.getByOrgId).toHaveBeenCalledWith('org-b', expect.any(AbortSignal))
+  expect(state.getAll).not.toHaveBeenCalled()
+})
 it('uses the organization endpoint for scoped users and never falls back to all patients', async () => {
   state.superAdmin = false
-  const { result, rerender } = renderHook(() => usePatients(), setup())
+  const { result, rerender } = renderHook(() => usePatients('org-b'), setup())
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(state.getByOrgId).toHaveBeenCalledWith('org-a', expect.any(AbortSignal))
   expect(state.getAll).not.toHaveBeenCalled()

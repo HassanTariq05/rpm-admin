@@ -8,21 +8,24 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useAdminMutation, useAdminScope } from './use-administration'
 import { usePatientService, type PatientWrite } from '@/services/patient-services/patient-services'
 
-export function usePatients() {
+export function usePatients(organisationId?: string) {
   const service = usePatientService()
   const scope = useAdminScope()
   const token = useAuthStore((state) => state.auth.accessToken)
+  const orgId = scope.isSuperAdmin ? organisationId : scope.orgId
   return useQuery({
-    queryKey: ['patients', 'list', scope.isSuperAdmin ? 'all' : scope.orgId, scope.user?.id],
+    queryKey: [
+      'patients',
+      'list',
+      orgId ?? (scope.isSuperAdmin ? 'all' : undefined),
+      scope.user?.id,
+    ],
     queryFn:
       scope.ready &&
       token &&
       patientPermissions(scope.user).read &&
       (scope.isSuperAdmin || scope.orgId)
-        ? ({ signal }) =>
-            scope.isSuperAdmin
-              ? service.getAll({}, signal)
-              : service.getByOrgId(scope.orgId!, signal)
+        ? ({ signal }) => (orgId ? service.getByOrgId(orgId, signal) : service.getAll({}, signal))
         : skipToken,
   })
 }

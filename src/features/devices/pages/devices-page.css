@@ -682,6 +682,22 @@
   max-height: 220px;
   overflow-y: auto;
 }
+.device-sku-search-input {
+  position: relative;
+}
+.device-sku-search-icon {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: 12px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  color: var(--editor-blue);
+}
+.device-sku-search-input [data-slot='input'] {
+  padding-inline-start: 36px;
+}
 .device-metadata-label {
   display: flex;
   align-items: center;
@@ -1012,4 +1028,28 @@
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+.device-detail-hero:has(.device-patient-assignment) > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.device-patient-assignment {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+.device-patient-assignment-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.device-patient-assignment-controls .button {
+  justify-self: end;
+  min-height: 36px;
+}
+.device-patient-assignment-popover {
+  inline-size: max-content;
+  min-inline-size: min(var(--trigger-width, 0px), calc(100vw - 2rem));
+  max-inline-size: min(36rem, calc(100vw - 2rem));
 }

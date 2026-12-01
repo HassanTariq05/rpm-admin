@@ -11,6 +11,8 @@ const queries = vi.hoisted(() => ({
   patient: vi.fn(),
   notes: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() },
   billing: { createTime: vi.fn(), createCommunication: vi.fn() },
+  providers: vi.fn(),
+  activity: vi.fn(),
   createPdf: vi.fn(),
   token: undefined as string | undefined,
   permissions: ['patients.read', 'interactive_report.read'],
@@ -46,6 +48,12 @@ vi.mock('@/stores/auth-store', () => {
 })
 vi.mock('@/services/patient-services/provider-note-services', () => ({
   useProviderNoteService: () => queries.notes,
+}))
+vi.mock('@/services/patient-activity-service', () => ({
+  usePatientActivityService: () => ({ list: queries.activity }),
+}))
+vi.mock('@/services/user-services/user-services', () => ({
+  useUserService: () => ({ getByRoleName: queries.providers }),
 }))
 vi.mock('@/services/billing-services/billing-services', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/billing-services/billing-services')>()),
@@ -87,6 +95,8 @@ const range = localRange('2026-11-01', '2026-11-30')
 
 beforeEach(() => {
   queries.notes.getAll.mockResolvedValue([])
+  queries.providers.mockResolvedValue([])
+  queries.activity.mockResolvedValue({ activities: [], page: 1, pageSize: 50, total: 0 })
   queries.permissions = ['patients.read', 'interactive_report.read']
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T12:00:00Z'))
@@ -120,6 +130,11 @@ it('logs clinical time and communications from the shared note with the correct 
   queries.token = 'test-auth'
   queries.organisationId = 'org-a'
   queries.permissions.push('billing.read', 'billing.create')
+  queries.providers.mockResolvedValue([
+    { id: 'provider-a', name: 'Dr. Rivera', organisationId: 'org-a' },
+    { id: 'provider-b', name: 'Dr. Morgan', organisationId: 'org-a' },
+    { id: 'provider-c', name: 'Dr. Lee', organisationId: 'org-b' },
+  ])
   queries.patient.mockReturnValue({ data: [] })
   render(
     <PatientInteractiveReportDialog
@@ -128,10 +143,23 @@ it('logs clinical time and communications from the shared note with the correct 
     />,
   )
   const log = screen.getByRole('region', { name: 'Log activity' })
-  const logger = within(log)
+  const logger = within(screen.getByRole('tabpanel', { name: 'Logging' }))
   const editor = await screen.findByRole('textbox', { name: "Doctor's Notes" }, { timeout: 5000 })
   expect(log.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(
+    editor.compareDocumentPosition(logger.getByRole('button', { name: 'Log clinical time' })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
   expect(screen.getByText('Enter notes')).toBeVisible()
+  await waitFor(() =>
+    expect(queries.providers).toHaveBeenCalledWith('Provider', expect.any(AbortSignal)),
+  )
+  const providerButton = logger.getByRole('button', { name: /Provider/i })
+  await waitFor(() => expect(providerButton).toBeEnabled())
+  await user.click(providerButton)
+  expect(await screen.findByRole('option', { name: 'Dr. Rivera' })).toBeVisible()
+  expect(screen.queryByRole('option', { name: 'Dr. Lee' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('option', { name: 'Dr. Rivera' }))
   editor.innerHTML = '<p>Discussed <strong>home readings.</strong></p>'
   await waitFor(() => expect(screen.queryByText('Enter notes')).not.toBeInTheDocument())
   const duration = logger.getByRole('textbox', { name: 'Duration (hh:mm)' })
@@ -158,6 +186,7 @@ it('logs clinical time and communications from the shared note with the correct 
       serviceCategory: 'CCM',
       activityType: 'data_review',
       pathway: 'CLINICAL_STAFF',
+      providerId: 'provider-a',
       startTime: '2026-11-26T10:40:00.000Z',
       endTime: '2026-11-26T12:00:00.000Z',
       durationMinutes: 80,
@@ -166,8 +195,13 @@ it('logs clinical time and communications from the shared note with the correct 
   )
   expect(queries.billing.createCommunication).not.toHaveBeenCalled()
   await waitFor(() => expect(duration).toHaveValue('00:00'))
+  await waitFor(() => expect(editor).not.toHaveTextContent('Discussed home readings.'))
+  editor.innerHTML = '<p>Reviewed the follow-up plan.</p>'
+  await waitFor(() => expect(logger.queryByText('Enter notes')).not.toBeInTheDocument())
 
   await user.click(logger.getByRole('button', { name: 'Communication' }))
+  await user.click(logger.getByRole('button', { name: /Provider/i }))
+  await user.click(await screen.findByRole('option', { name: 'Dr. Morgan' }))
   await user.click(logger.getByRole('button', { name: /Communication type/ }))
   await user.click(await screen.findByRole('option', { name: 'Video' }))
   const interactive = logger.getByRole('checkbox', { name: 'Interactive communication' })
@@ -180,13 +214,13 @@ it('logs clinical time and communications from the shared note with the correct 
   await user.type(logger.getByRole('textbox', { name: 'Outcome (optional)' }), 'Reached patient')
   await user.click(logger.getByRole('button', { name: 'Start timer' }))
   expect(duration).toHaveValue('00:00:00')
-  await user.click(screen.getByRole('tab', { name: 'History' }))
+  await user.click(screen.getByRole('tab', { name: 'Activity' }))
   expect(screen.queryByRole('region', { name: 'Log activity' })).not.toBeInTheDocument()
-  expect(screen.getByRole('tabpanel', { name: 'History' })).toBeVisible()
+  expect(screen.getByRole('tabpanel', { name: 'Activity' })).toBeVisible()
   vi.setSystemTime(new Date('2026-11-26T12:00:02Z'))
   await user.click(screen.getByRole('tab', { name: 'Logging' }))
   await waitFor(() => expect(duration).toHaveValue('00:00:02'), { timeout: 2500 })
-  expect(editor).toHaveTextContent('Discussed home readings.')
+  expect(editor).toHaveTextContent('Reviewed the follow-up plan.')
   vi.setSystemTime(new Date('2026-11-26T12:01:15Z'))
   await user.click(logger.getByRole('button', { name: 'Pause timer' }))
   expect(duration).toHaveValue('00:01:15')
@@ -194,22 +228,59 @@ it('logs clinical time and communications from the shared note with the correct 
   await user.click(logger.getByRole('button', { name: 'Resume timer' }))
   expect(duration).toHaveValue('00:01:15')
   vi.setSystemTime(new Date('2026-11-26T12:08:50Z'))
+  queries.billing.createCommunication.mockRejectedValueOnce(new Error('Communication failed'))
+  await user.click(logger.getByRole('button', { name: 'Record communication' }))
+  expect(await logger.findByRole('alert')).toHaveTextContent('The billing request failed')
+  expect(editor).toHaveTextContent('Reviewed the follow-up plan.')
   await user.click(logger.getByRole('button', { name: 'Record communication' }))
   await waitFor(() =>
     expect(queries.billing.createCommunication).toHaveBeenCalledWith({
       patientId: 'patient-a',
       organisationId: 'org-a',
       communicationType: 'video',
+      providerId: 'provider-b',
       communicationDatetime: '2026-11-26T12:00:00.000Z',
       isInteractive: true,
       durationMinutes: 2,
       outcome: 'Reached patient',
-      documentation: 'Discussed home readings.',
+      documentation: 'Reviewed the follow-up plan.',
     }),
   )
   expect(queries.billing.createTime).toHaveBeenCalledTimes(1)
   expect(queries.notes.create).not.toHaveBeenCalled()
-  expect(editor).toHaveTextContent('Discussed home readings.')
+  await waitFor(() => expect(editor).not.toHaveTextContent('Reviewed the follow-up plan.'))
+})
+
+it('keeps both clinical timestamps on the selected local date', async () => {
+  queries.token = 'test-auth'
+  queries.organisationId = 'org-a'
+  queries.permissions.push('billing.read', 'billing.create')
+  queries.patient.mockReturnValue({ data: [] })
+  vi.setSystemTime(new Date(2026, 10, 26, 0, 10))
+  const user = userEvent.setup()
+  render(
+    <PatientInteractiveReportDialog
+      record={{ ...patient, organisationId: 'org-a' }}
+      onClose={vi.fn()}
+    />,
+  )
+  const logging = within(screen.getByRole('tabpanel', { name: 'Logging' }))
+  await user.click(logging.getByRole('button', { name: 'Today' }))
+  const calendar = within(await screen.findByRole('dialog', { name: 'Logging date' }))
+  await user.click(calendar.getByRole('button', { name: /November 24, 2026/ }))
+  expect(logging.getByRole('button', { name: 'Nov 24' })).toBeVisible()
+  await user.click(logging.getByRole('button', { name: 'Duration presets' }))
+  await user.click(await screen.findByRole('menuitem', { name: '20 min' }))
+  await user.click(logging.getByRole('button', { name: 'Log clinical time' }))
+  await waitFor(() =>
+    expect(queries.billing.createTime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startTime: new Date(2026, 10, 24, 0, 0).toISOString(),
+        endTime: new Date(2026, 10, 24, 0, 20).toISOString(),
+        durationMinutes: 20,
+      }),
+    ),
+  )
 })
 
 it('hides billing logging when the report patient is outside the user organization', () => {
@@ -228,7 +299,12 @@ it('shows the report beside note history and the composer and exports formatted 
   const user = userEvent.setup()
   queries.token = 'test-auth'
   queries.permissions.push('patients.update')
+  let finishSummary!: () => void
+  const summaryReady = new Promise<void>((resolve) => {
+    finishSummary = resolve
+  })
   const fetchSummary = vi.fn(async (_path: string, options: RequestInit) => {
+    await summaryReady
     const input = JSON.parse(String(options.body)) as ReportAiInput
     return Response.json({
       devices: input.groups.map((group, index) => ({
@@ -294,17 +370,18 @@ it('shows the report beside note history and the composer and exports formatted 
   expect(within(notesRegion).queryByRole('heading')).not.toBeInTheDocument()
   const notes = within(notesRegion)
   expect(notes.queryByRole('region', { name: 'Log activity' })).not.toBeInTheDocument()
-  const generating = notes.getByText('Generating...')
+  const generating = await notes.findByText('Generating...', {}, { timeout: 5000 })
   expect(generating).toHaveClass('patient-report-summary-shimmer')
+  expect(generating.closest('.patient-rich-text-surface')).toBeInTheDocument()
+  expect(notes.queryByText('Enter notes')).not.toBeInTheDocument()
   expect(notes.queryByRole('button', { name: 'Save note' })).not.toBeInTheDocument()
   const editor = await notes.findByRole('textbox', { name: "Doctor's Notes" })
+  finishSummary()
   await waitFor(() => expect(editor).toHaveTextContent('77.11 kg'))
   expect(notes.queryByText('Generating...')).not.toBeInTheDocument()
-  await user.click(report.getByRole('tab', { name: 'History' }))
+  await user.click(report.getByRole('tab', { name: 'Notes' }))
   expect(
-    await within(report.getByRole('tabpanel', { name: 'History' })).findByText(
-      'No saved notes yet.',
-    ),
+    await within(report.getByRole('tabpanel', { name: 'Notes' })).findByText('No saved notes yet.'),
   ).toBeInTheDocument()
   await user.click(report.getByRole('tab', { name: 'Logging' }))
   expect(editor).toHaveTextContent('Temperature · Thermometer A')
@@ -497,7 +574,74 @@ it('does not load the report without Interactive Report Read', () => {
   expect(queries.patient).not.toHaveBeenCalled()
 })
 
-it('keeps existing provider notes available as read-only history and includes them in exports', async () => {
+it('loads more patient activity with the documented patient and organisation filters', async () => {
+  queries.token = 'test-auth'
+  queries.patient.mockReturnValue({ data: [] })
+  const currentYear = new Date(2026, 10, 26, 12).toISOString()
+  const lastYear = new Date(2025, 10, 26, 12).toISOString()
+  const activity = [
+    {
+      id: '1',
+      source: 'billing',
+      action: 'time_entry.created',
+      summary: 'Logged clinical time',
+      createdAt: currentYear,
+    },
+    {
+      id: '2',
+      source: 'patient',
+      action: 'patient.updated',
+      summary: 'Updated patient details',
+      createdAt: lastYear,
+    },
+    {
+      id: '3',
+      source: 'device',
+      action: 'device.assigned',
+      summary: 'Assigned a device',
+      createdAt: lastYear,
+    },
+  ]
+  queries.activity.mockImplementation(async ({ page }: { page: number }) => ({
+    page,
+    pageSize: 2,
+    total: activity.length,
+    activities: activity.slice((page - 1) * 2, page * 2),
+  }))
+  const user = userEvent.setup()
+  render(
+    <PatientInteractiveReportDialog
+      record={{ ...patient, organisationId: 'org-a' }}
+      onClose={vi.fn()}
+    />,
+  )
+  expect(queries.activity).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('tab', { name: 'Activity' }))
+  const billingEntry = (await screen.findByText('Logged clinical time')).closest('li')!
+  expect(within(billingEntry).queryByText('Billing')).not.toBeInTheDocument()
+  expect(within(billingEntry).getByText('Nov 26, 12:00 PM')).toHaveAttribute(
+    'datetime',
+    currentYear,
+  )
+  const patientEntry = screen.getByText('Updated patient details').closest('li')!
+  expect(within(patientEntry).getByText('Nov 26, 2025, 12:00 PM')).toHaveAttribute(
+    'datetime',
+    lastYear,
+  )
+  expect(queries.activity).toHaveBeenCalledWith(
+    { patientId: patient.id, organisationId: 'org-a', page: 1 },
+    expect.any(AbortSignal),
+  )
+  await user.click(screen.getByRole('button', { name: 'Load more' }))
+  const deviceEntry = (await screen.findByText('Assigned a device')).closest('li')!
+  expect(within(deviceEntry).getByText('Nov 26, 2025, 12:00 PM')).toBeVisible()
+  expect(queries.activity).toHaveBeenLastCalledWith(
+    { patientId: patient.id, organisationId: 'org-a', page: 2 },
+    expect.any(AbortSignal),
+  )
+})
+
+it('saves separate provider notes and includes saved notes in exports', async () => {
   queries.token = 'test-auth'
   queries.permissions.push('patients.update')
   queries.patient.mockReturnValue({ data: [] })
@@ -513,12 +657,17 @@ it('keeps existing provider notes available as read-only history and includes th
     body: 'Prior year note',
     createdAt: new Date(2025, 10, 20, 11, 2).toISOString(),
   }
+  const newNote = { ...saved, id: 'new-note', body: '<p>Provider follow-up</p>' }
   queries.notes.getAll.mockResolvedValue([saved, older])
+  queries.notes.create.mockImplementation(async () => {
+    queries.notes.getAll.mockResolvedValue([newNote, saved, older])
+    return newNote
+  })
 
   const user = userEvent.setup()
   render(<PatientInteractiveReportDialog record={patient} onClose={vi.fn()} />)
   const notes = within(screen.getByRole('region', { name: "Doctor's Notes" }))
-  const historyTab = screen.getByRole('tab', { name: 'History' })
+  const historyTab = screen.getByRole('tab', { name: 'Notes' })
   await user.click(historyTab)
   const history = within(await screen.findByRole('list', { name: 'Note history' }))
   const savedRow = within(history.getByText('Saved provider note').closest('li')!)
@@ -539,7 +688,15 @@ it('keeps existing provider notes available as read-only history and includes th
 
   expect(history.queryByRole('button', { name: 'Note actions' })).not.toBeInTheDocument()
   expect(notes.queryByRole('button', { name: 'Save note' })).not.toBeInTheDocument()
-  expect(queries.notes.create).not.toHaveBeenCalled()
+  const providerEditor = await screen.findByRole('textbox', { name: 'Provider notes' })
+  providerEditor.innerHTML = newNote.body
+  const save = screen.getByRole('button', { name: 'Save note' })
+  await waitFor(() => expect(save).toBeEnabled())
+  await user.click(save)
+  await waitFor(() => expect(queries.notes.create).toHaveBeenCalledWith(patient.id, newNote.body))
+  expect(await history.findByText('Provider follow-up')).toBeInTheDocument()
+  expect(queries.billing.createTime).not.toHaveBeenCalled()
+  expect(queries.billing.createCommunication).not.toHaveBeenCalled()
   expect(queries.notes.update).not.toHaveBeenCalled()
   expect(queries.notes.remove).not.toHaveBeenCalled()
 })

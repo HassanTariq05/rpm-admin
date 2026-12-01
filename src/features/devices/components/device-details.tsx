@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { ConfirmDelete, FormModal } from '@/app/components/administration/admin-ui'
 import { useAdminScope } from '@/hooks/use-administration'
+import { patientPermissions } from '@/features/patients/patient-permissions'
 import { devicePermissions } from '../device-permissions'
 import { useDevice, useDeleteDevice } from '@/hooks/use-devices'
 import type { ApiDevice } from '@/services/device-services/device-services'
@@ -26,9 +27,11 @@ import {
   deviceView,
   deviceErrorMessage,
   deviceOrganisationName,
+  deviceOrganisationId,
   deviceCreatedByName,
 } from '../devices'
 import { DevicePatientInfo } from './device-patient-info'
+import { DevicePatientAssignment } from './device-patient-assignment'
 import { DevicePicture } from './device-picture'
 const metadataIcons: Record<string, { icon: LucideIcon; tone: string }> = {
   IMEI: { icon: Barcode, tone: 'blue' },
@@ -62,13 +65,31 @@ export function DeviceDetails({
   onEdit: (record: ApiDevice) => void
 }) {
   useAppTranslation()
-  const permissions = devicePermissions(useAdminScope().user)
+  const scope = useAdminScope()
+  const permissions = devicePermissions(scope.user)
   const [deleting, setDeleting] = useState<ApiDevice | null>(null)
+  const [assignedPatient, setAssignedPatient] = useState<ApiDevice['patient']>(null)
   const confirmingDelete = permissions.delete ? deleting : null
   // Suspend detail fetching while confirming/deleting to avoid refetching a deleted record.
   const query = useDevice(permissions.read && !confirmingDelete ? id : undefined)
   const remove = useDeleteDevice()
   const device = query.data ? deviceView(query.data) : null
+  const organisationId = deviceOrganisationId(query.data)
+  const shownPatient =
+    query.data?.patient ??
+    (assignedPatient && (!query.data?.patientId || query.data.patientId === assignedPatient.id)
+      ? assignedPatient
+      : query.data?.patientId !== null
+        ? patient
+        : null)
+  const canAssign =
+    permissions.update &&
+    patientPermissions(scope.user).update &&
+    !!organisationId &&
+    (scope.isSuperAdmin || scope.orgId === organisationId) &&
+    query.data?.isActive &&
+    !query.data.patientId &&
+    !shownPatient
   if (!permissions.read) return null
   if (confirmingDelete)
     return (
@@ -168,9 +189,15 @@ export function DeviceDetails({
                 {t(device.status)}
               </span>
               <div className="device-detail-patient">
-                <DevicePatientInfo
-                  device={{ ...query.data, patient: query.data.patient ?? patient }}
-                />
+                {canAssign && organisationId ? (
+                  <DevicePatientAssignment
+                    deviceId={query.data.id}
+                    organisationId={organisationId}
+                    onAssigned={setAssignedPatient}
+                  />
+                ) : (
+                  <DevicePatientInfo device={{ ...query.data, patient: shownPatient }} />
+                )}
               </div>
             </div>
           </div>

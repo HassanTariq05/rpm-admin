@@ -35,11 +35,13 @@ export function PatientNotesEditor({
   showLabel = true,
   showIcon = true,
   disabled = false,
+  generatingSummary = false,
 }: {
   label?: string
   showLabel?: boolean
   showIcon?: boolean
   disabled?: boolean
+  generatingSummary?: boolean
 }) {
   useAppTranslation()
   const [field, meta, helpers] = useField<string>('notes')
@@ -63,7 +65,7 @@ export function PatientNotesEditor({
       attributes: {
         role: 'textbox',
         'aria-label': t(label),
-        'aria-placeholder': t('Enter notes'),
+        'aria-placeholder': t(generatingSummary ? 'Generating...' : 'Enter notes'),
         'aria-multiline': 'true',
         class: 'patient-rich-text-content',
       },
@@ -194,11 +196,16 @@ export function PatientNotesEditor({
             />
           )}
           <EditorContent editor={editor} />
-          {(state?.isEmpty ?? !field.value.trim()) && (
-            <span className="patient-rich-text-placeholder" aria-hidden="true">
-              {t('Enter notes')}
-            </span>
-          )}
+          {(state?.isEmpty ?? !field.value.trim()) &&
+            (generatingSummary ? (
+              <span className="patient-rich-text-placeholder" role="status">
+                <span className="patient-report-summary-shimmer">{t('Generating...')}</span>
+              </span>
+            ) : (
+              <span className="patient-rich-text-placeholder" aria-hidden="true">
+                {t('Enter notes')}
+              </span>
+            ))}
         </div>
       </div>
       {meta.touched && meta.error && (
