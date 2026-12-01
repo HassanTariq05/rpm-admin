@@ -326,7 +326,14 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
     >
       <div className="patient-report-layout">
         <div className="patient-report-main">
-          <PatientDetailCard record={record} icd10={icd10} />
+          <PatientDetailCard
+            record={record}
+            icd10={icd10}
+            showCpt={
+              billingPermissions(user).read &&
+              (isSuperAdmin || (!!orgId && record.organisationId === orgId))
+            }
+          />
           <PatientReportFilters
             devices={devices.data ?? []}
             selected={selected}

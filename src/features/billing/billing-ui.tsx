@@ -41,6 +41,7 @@ export function BillingSelect({
   icon,
   hideLabel,
   isDisabled,
+  textTrigger,
 }: {
   label: string
   options: BillingOption[]
@@ -52,6 +53,7 @@ export function BillingSelect({
   placeholder?: string
   icon?: ReactNode
   hideLabel?: boolean
+  textTrigger?: boolean
   isDisabled?: boolean
 }) {
   const [selection, setSelection] = useState(defaultValue ?? '')
@@ -65,8 +67,8 @@ export function BillingSelect({
   )
   return (
     <Autocomplete
-      fullWidth
-      className="billing-field billing-option-width"
+      fullWidth={!textTrigger}
+      className={textTrigger ? 'w-fit max-w-full' : 'billing-field billing-option-width'}
       value={selectedKey}
       isRequired={required}
       isDisabled={isDisabled}
@@ -78,19 +80,27 @@ export function BillingSelect({
       }}
     >
       <Label className={hideLabel ? 'sr-only' : 'text-xs font-semibold'}>{t(label)}</Label>
-      <Autocomplete.Trigger className="billing-select-trigger">
-        <span className="billing-select-content">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 admin-icon-violet" aria-hidden="true">
-              {icon ?? <ListFilter size={16} />}
+      {textTrigger ? (
+        <Autocomplete.Trigger className="report-period-text">
+          <Autocomplete.Value />
+        </Autocomplete.Trigger>
+      ) : (
+        <Autocomplete.Trigger className="billing-select-trigger">
+          <span className="billing-select-content">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 admin-icon-violet" aria-hidden="true">
+                {icon ?? <ListFilter size={16} />}
+              </span>
+              <Autocomplete.Value className="min-w-0" />
             </span>
-            <Autocomplete.Value className="min-w-0" />
+            <span aria-hidden="true" className="billing-option-sizer" data-label={sizingLabel} />
           </span>
-          <span aria-hidden="true" className="billing-option-sizer" data-label={sizingLabel} />
-        </span>
-        <Autocomplete.Indicator />
-      </Autocomplete.Trigger>
-      <Autocomplete.Popover className="billing-choice-popover">
+          <Autocomplete.Indicator />
+        </Autocomplete.Trigger>
+      )}
+      <Autocomplete.Popover
+        className={textTrigger ? 'billing-choice-popover report-period-menu' : 'billing-choice-popover'}
+      >
         <Autocomplete.Filter
           filter={(text, query) => text.toLowerCase().includes(query.toLowerCase())}
         >

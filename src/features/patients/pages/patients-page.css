@@ -2435,3 +2435,28 @@
     display: none;
   }
 }
+
+[data-slot='autocomplete-trigger'].report-period-text {
+  min-height: 24px;
+  height: auto;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.report-period-text [data-slot='autocomplete-value'] {
+  color: inherit;
+  font-size: inherit;
+}
+.report-period-text:is(:hover, :focus-visible, :focus-within, [data-focus-visible='true']) [data-slot='autocomplete-value'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.billing-choice-popover.report-period-menu {
+  width: max-content;
+  min-width: min(var(--trigger-width), calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
