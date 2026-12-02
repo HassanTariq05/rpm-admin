@@ -1,7 +1,7 @@
 type BarChartProps = {
   completed: number[]
+  scheduled: (number | null)[]
   labels: string[]
-  scheduled: number[]
 }
 
 type LineChartProps = {
@@ -74,10 +74,18 @@ export function Sparkline({ color, values }: { color: string; values: number[] }
 }
 
 export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps) {
-  const peak = Math.max(...completed, ...scheduled, 1)
+  const availableScheduled = scheduled.filter((value): value is number => value !== null)
+
+  const peak = Math.max(...completed, ...availableScheduled, 1)
+
   const step = peak > 400 ? 200 : peak > 150 ? 50 : peak > 40 ? 20 : 10
+
   const max = Math.ceil(peak / step) * step
   const ticks = [0, max / 2, max]
+
+  const columns = {
+    gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))`,
+  }
 
   return (
     <div>
@@ -87,26 +95,45 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
             <span key={tick}>{tick}</span>
           ))}
         </div>
-        <div className="relative grid h-44 flex-1 grid-cols-5 items-end gap-3 border-b border-separator">
+
+        <div
+          className="relative grid h-44 flex-1 items-end gap-3 border-b border-separator"
+          style={columns}
+        >
           <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-separator" />
+
           <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-separator" />
-          {labels.map((label, index) => (
-            <div key={label} className="flex h-full items-end justify-center gap-1">
-              <span
-                className="w-2.5 rounded-t-sm bg-foreground/80"
-                style={{ height: `${((completed[index] ?? 0) / max) * 100}%` }}
-                title={`${label} completed ${completed[index]}`}
-              />
-              <span
-                className="w-2.5 rounded-t-sm bg-accent"
-                style={{ height: `${((scheduled[index] ?? 0) / max) * 100}%` }}
-                title={`${label} scheduled ${scheduled[index]}`}
-              />
-            </div>
-          ))}
+
+          {labels.map((label, index) => {
+            const completedValue = completed[index] ?? 0
+            const scheduledValue = scheduled[index]
+
+            return (
+              <div key={label} className="flex h-full items-end justify-center gap-1">
+                <span
+                  className="w-2.5 rounded-t-sm bg-foreground/80"
+                  style={{
+                    height: `${(completedValue / max) * 100}%`,
+                  }}
+                  title={`${label} completed ${completedValue}`}
+                />
+
+                {scheduledValue !== null && scheduledValue !== undefined ? (
+                  <span
+                    className="w-2.5 rounded-t-sm bg-accent"
+                    style={{
+                      height: `${(scheduledValue / max) * 100}%`,
+                    }}
+                    title={`${label} scheduled ${scheduledValue}`}
+                  />
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       </div>
-      <div className="mt-2 grid grid-cols-5 gap-3 pl-8 text-center text-[11px] text-muted">
+
+      <div className="mt-2 grid gap-3 pl-8 text-center text-[11px] text-muted" style={columns}>
         {labels.map((label) => (
           <span key={label}>{label}</span>
         ))}
