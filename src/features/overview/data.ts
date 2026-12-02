@@ -92,14 +92,14 @@ export const snapshots: Record<Period, Snapshot> = {
         label: 'Care plan adherence',
         value: '0%',
         detail: '0 of 0 patients on plan',
-        progress: 81,
+        progress: 0,
         progressColor: 'success',
       },
       {
         label: 'Patients at risk',
         value: '24',
         detail: '12 rising BP · 8 low adherence',
-        progress: 24,
+        progress: 0,
         progressColor: 'warning',
       },
       {

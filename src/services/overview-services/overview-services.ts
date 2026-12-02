@@ -1,4 +1,3 @@
-// overview-service.ts
 import type { AxiosInstance } from 'axios'
 import { useApiClient } from '@/lib/axios'
 
@@ -24,14 +23,28 @@ export interface DashboardPatient {
 
 export interface RpmDashboard {
   organisationId: string
-  period: { from: string; to: string; timezone: string }
+  period: {
+    from: string
+    to: string
+    timezone: string
+  }
   kpis: {
     activeRpmPatients: { count: number }
     enrolledThisMonth: { count: number }
-    readingsCapturePct: { actualDays: number; expectedDays: number; pct: number }
+    readingsCapturePct: {
+      actualDays: number
+      expectedDays: number
+      pct: number
+    }
     criticalAlerts: { available: boolean; count: number | null }
     carePlanAdherence: { available: boolean; pct: number | null }
-    patientsAtRisk: { count: number; reasons: { risingBp: number; lowAdherence: number } }
+    patientsAtRisk: {
+      count: number
+      reasons: {
+        risingBp: number
+        lowAdherence: number
+      }
+    }
     overdueFollowUps: { available: boolean; openOverdue: number | null }
   }
   completedServices: {
@@ -41,22 +54,34 @@ export interface RpmDashboard {
     ccm: { completed: number }
   }
   timeToReview: { available: boolean }
-  patients: { page: number; pageSize: number; total: number; rows: DashboardPatient[] }
+  patients: {
+    page: number
+    pageSize: number
+    total: number
+    rows: DashboardPatient[]
+  }
 }
 
 export interface DashboardParams {
   organisationId: string
-  yearMonth: string
+  from: string
+  to: string
   page?: number
   pageSize?: number
 }
 
 export function createOverviewService(client: AxiosInstance) {
   return {
-    getDashboard: async ({ organisationId, yearMonth, page = 1, pageSize = 50 }: DashboardParams) =>
+    getDashboard: async ({ organisationId, from, to, page = 1, pageSize = 50 }: DashboardParams) =>
       (
         await client.get<RpmDashboard>('/emr/dashboard', {
-          params: { organisationId, yearMonth, page, pageSize },
+          params: {
+            organisationId,
+            from,
+            to,
+            page,
+            pageSize,
+          },
         })
       ).data,
   }

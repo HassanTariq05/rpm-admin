@@ -9,7 +9,11 @@ import {
   Separator,
   ToggleButton,
   ToggleButtonGroup,
+  DateField,
+  DateRangePicker,
+  RangeCalendar,
 } from '@heroui/react'
+import { getLocalTimeZone, today, type DateValue } from '@internationalized/date'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 
 import { ChartLegend, ComplianceChart, ServiceBarChart, Sparkline } from './charts'
@@ -32,6 +36,11 @@ import {
 import { HeartIcon, MedicalIcon, UsersIcon } from './icons'
 import { useAuthStore } from '@/stores/auth-store'
 import { useOverviewDashboard } from '@/hooks/use-overview'
+import { useAdminScope } from '@/hooks/use-administration'
+import { OrganizationChoice } from './organization-choice'
+import { Building2 } from 'lucide-react'
+import { useOrganizations } from '@/hooks/use-organizations'
+import { OverviewLoading } from './overview-loading'
 
 const panelStyle: CSSProperties = {
   borderRadius: 16,
@@ -42,6 +51,19 @@ const sparkColor = {
   accent: 'var(--accent)',
   danger: 'var(--danger)',
   foreground: 'var(--foreground)',
+}
+
+function getPeriodDateRange(period: Period) {
+  // Supports period values such as 7d, 30d, 90d.
+  const parsedDays = Number(String(period).match(/\d+/)?.[0])
+  const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 30
+
+  const end = today(getLocalTimeZone())
+
+  return {
+    start: end.subtract({ days: days - 1 }),
+    end,
+  }
 }
 
 function SectionHeading({ description, title }: { description: string; title: string }) {
@@ -153,6 +175,11 @@ function getServiceKey(label: string, index: number): ServiceKey {
   return ['rpmSetup', 'education', 'monitoring', 'ccm'][index] as ServiceKey
 }
 
+type DateValueRange = {
+  start: DateValue
+  end: DateValue
+}
+
 function formatReadingDate(value?: string | null) {
   if (!value) return 'No recent reading'
 
@@ -173,29 +200,58 @@ export function OverviewPage() {
   const { query, setStatusFilter, statusFilter } = useOverview()
 
   const [period, setPeriod] = useState<Period>('30d')
+  const [isCustomDateRange, setIsCustomDateRange] = useState(false)
 
-  const snapshot = snapshots[period]
+  const [dateRange, setDateRange] = useState<DateValueRange>(() => getPeriodDateRange('30d'))
+
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('')
 
   const { auth } = useAuthStore()
 
-  // Support either organisation or organization in the auth response.
-  const organisationId: any = auth?.user?.organisation?.id ?? auth?.user?.organization?.id ?? null
+  const scope = useAdminScope()
+  const organizations = useOrganizations(scope.isSuperAdmin)
 
-  // The API accepts a yearMonth value.
-  const currentDate = new Date()
+  const authOrganizationId = auth?.user?.organisation?.id ?? auth?.user?.organization?.id ?? null
 
-  const yearMonth = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(
-    2,
-    '0',
-  )}`
+  const organizationId: any = scope.isSuperAdmin
+    ? selectedOrganizationId || organizations.data?.[0]?.id || null
+    : authOrganizationId
+
+  const handlePeriodChange = (nextPeriod: Period) => {
+    setPeriod(nextPeriod)
+    setIsCustomDateRange(false)
+    setDateRange(getPeriodDateRange(nextPeriod))
+  }
+
+  const handleDateRangeChange = (range: DateValueRange | null) => {
+    if (!range) return
+
+    setDateRange(range)
+    setIsCustomDateRange(true)
+  }
+
+  const from = dateRange.start.toString()
+  const to = dateRange.end.toString()
 
   const {
     data: dashboardData,
     isLoading,
+    isFetching,
     isError,
-  } = useOverviewDashboard(organisationId, yearMonth)
+  } = useOverviewDashboard(organizationId, from, to)
+  const isOrganizationLoading = scope.isSuperAdmin && organizations.isLoading
 
-  // Keep the existing mock dashboard available while loading or on error.
+  const hasNoOrganizations =
+    scope.isSuperAdmin &&
+    !organizations.isLoading &&
+    organizations.data !== undefined &&
+    organizations.data.length === 0
+
+  const isDashboardLoading =
+    isOrganizationLoading || isLoading || isFetching || (!organizationId && !hasNoOrganizations)
+
+  const snapshot = snapshots[period]
+
   const dashboard: any = !isError && !isLoading ? dashboardData : undefined
 
   // -------------------------------------------------------
@@ -415,30 +471,89 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      {/* -------------------------------------------------- */}
-      {/* PAGE HEADER */}
-      {/* -------------------------------------------------- */}
-
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Remote Patient Monitoring</h1>
-
           <p className="mt-1 text-sm text-muted">
             Enrollment, device readings, and care follow-through.
           </p>
         </div>
+        <div className="flex  flex-row items-center gap-3">
+          {scope.isSuperAdmin && (
+            <OrganizationChoice
+              value={organizationId ?? ''}
+              icon={<Building2 size={17} className="admin-icon-amber" />}
+              options={(organizations.data ?? []).map((org) => ({
+                id: org.id,
+                label: org.name,
+              }))}
+              disabled={!organizations.data?.length}
+              onValueChange={setSelectedOrganizationId}
+            />
+          )}
 
-        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            aria-label="Dashboard date range"
+            value={dateRange}
+            onChange={handleDateRangeChange}
+            maxValue={today(getLocalTimeZone())}
+            className="w-[260px] max-w-full"
+          >
+            <DateField.Group className="h-9 rounded-lg border border-separator bg-surface px-2">
+              <DateField.InputContainer>
+                <DateField.Input slot="start">
+                  {(segment) => <DateField.Segment segment={segment} />}
+                </DateField.Input>
+
+                <DateRangePicker.RangeSeparator />
+
+                <DateField.Input slot="end">
+                  {(segment) => <DateField.Segment segment={segment} />}
+                </DateField.Input>
+              </DateField.InputContainer>
+
+              <DateField.Suffix>
+                <DateRangePicker.Trigger>
+                  <DateRangePicker.TriggerIndicator />
+                </DateRangePicker.Trigger>
+              </DateField.Suffix>
+            </DateField.Group>
+
+            <DateRangePicker.Popover className="p-3">
+              <RangeCalendar aria-label="Choose dashboard date range">
+                <RangeCalendar.Header>
+                  <RangeCalendar.YearPickerTrigger>
+                    <RangeCalendar.YearPickerTriggerHeading />
+                    <RangeCalendar.YearPickerTriggerIndicator />
+                  </RangeCalendar.YearPickerTrigger>
+
+                  <RangeCalendar.NavButton slot="previous" />
+                  <RangeCalendar.NavButton slot="next" />
+                </RangeCalendar.Header>
+
+                <RangeCalendar.Grid>
+                  <RangeCalendar.GridHeader>
+                    {(day) => <RangeCalendar.HeaderCell>{day}</RangeCalendar.HeaderCell>}
+                  </RangeCalendar.GridHeader>
+
+                  <RangeCalendar.GridBody>
+                    {(date) => <RangeCalendar.Cell date={date} />}
+                  </RangeCalendar.GridBody>
+                </RangeCalendar.Grid>
+              </RangeCalendar>
+            </DateRangePicker.Popover>
+          </DateRangePicker>
+
           <ToggleButtonGroup
             disallowEmptySelection
-            selectedKeys={new Set([period])}
+            selectedKeys={new Set(isCustomDateRange ? [] : [period])}
             selectionMode="single"
             size="sm"
             onSelectionChange={(keys) => {
               const next = Array.from(keys)[0]
 
               if (next) {
-                setPeriod(String(next) as Period)
+                handlePeriodChange(String(next) as Period)
               }
             }}
           >
@@ -451,280 +566,303 @@ export function OverviewPage() {
         </div>
       </div>
 
-      {/* -------------------------------------------------- */}
-      {/* RPM SUMMARY */}
-      {/* -------------------------------------------------- */}
+      {hasNoOrganizations ? (
+        <EmptyState className="py-16 text-center">No organizations available.</EmptyState>
+      ) : isDashboardLoading ? (
+        <OverviewLoading />
+      ) : (
+        <>
+          {/* -------------------------------------------------- */}
+          {/* RPM SUMMARY */}
+          {/* -------------------------------------------------- */}
 
-      <section>
-        <SectionHeading
-          description="Who is enrolled, and whether devices are checking in."
-          title="RPM summary"
-        />
+          <section>
+            <SectionHeading
+              description="Who is enrolled, and whether devices are checking in."
+              title="RPM summary"
+            />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          {viewSnapshot.rpm.map((item, index) => {
-            const icons = [UsersIcon, HeartIcon, MedicalIcon]
+            <div className="grid gap-4 lg:grid-cols-3">
+              {viewSnapshot.rpm.map((item, index) => {
+                const icons = [UsersIcon, HeartIcon, MedicalIcon]
 
-            const Icon = icons[index] ?? UsersIcon
+                const Icon = icons[index] ?? UsersIcon
 
-            return (
-              <Card
-                key={item.label}
-                className="border border-separator bg-surface"
-                style={{ ...panelStyle, padding: 20 }}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm text-muted">
-                    <MetricIcon>
-                      <Icon size={15} />
-                    </MetricIcon>
+                return (
+                  <Card
+                    key={item.label}
+                    className="border border-separator bg-surface"
+                    style={{ ...panelStyle, padding: 20 }}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-sm text-muted">
+                        <MetricIcon>
+                          <Icon size={15} />
+                        </MetricIcon>
 
-                    {item.label}
+                        {item.label}
+                      </div>
+
+                      {item.trend ? (
+                        <StatusChip color={item.trend.color}>{item.trend.label}</StatusChip>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-4 flex items-end justify-between gap-4">
+                      <div>
+                        <p className="text-3xl font-semibold tracking-tight">{item.value}</p>
+
+                        <p className="mt-1 text-sm text-muted">{item.detail}</p>
+                      </div>
+
+                      <Sparkline color={sparkColor[item.tone]} values={item.spark} />
+                    </div>
+                  </Card>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* -------------------------------------------------- */}
+          {/* CARE MANAGEMENT SUMMARY */}
+          {/* -------------------------------------------------- */}
+
+          <section>
+            <div className="flex items-start justify-between gap-3">
+              <SectionHeading
+                description="Plans, rising risk, and calls that still need a clinician."
+                title="Care management summary"
+              />
+
+              {careMetricsComingSoon ? <StatusChip color="default">Coming soon</StatusChip> : null}
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-3">
+              {viewSnapshot.care.map((item) => (
+                <Card
+                  key={item.label}
+                  className="border border-separator bg-surface"
+                  style={{ ...panelStyle, padding: 20 }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm text-muted">{item.label}</p>
+
+                    {'comingSoon' in item && item.comingSoon && (
+                      <StatusChip color="default">Coming soon</StatusChip>
+                    )}
                   </div>
 
-                  {item.trend ? (
-                    <StatusChip color={item.trend.color}>{item.trend.label}</StatusChip>
+                  <p className="mt-3 text-3xl font-semibold tracking-tight">{item.value}</p>
+
+                  {item.progress != null ? (
+                    <ProgressBar
+                      aria-label={item.label}
+                      className="mt-4"
+                      color={item.progressColor}
+                      value={item.progress}
+                    >
+                      <ProgressBar.Track
+                        style={{
+                          borderRadius: 999,
+                          height: 6,
+                        }}
+                      >
+                        <ProgressBar.Fill style={{ borderRadius: 999 }} />
+                      </ProgressBar.Track>
+                    </ProgressBar>
                   ) : null}
-                </div>
 
-                <div className="mt-4 flex items-end justify-between gap-4">
-                  <div>
-                    <p className="text-3xl font-semibold tracking-tight">{item.value}</p>
+                  <p className="mt-3 text-sm text-muted">{item.detail}</p>
+                </Card>
+              ))}
+            </div>
+          </section>
 
-                    <p className="mt-1 text-sm text-muted">{item.detail}</p>
-                  </div>
+          {/* -------------------------------------------------- */}
+          {/* COMPLETED SERVICES + TIME TO REVIEW */}
+          {/* -------------------------------------------------- */}
 
-                  <Sparkline color={sparkColor[item.tone]} values={item.spark} />
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* -------------------------------------------------- */}
-      {/* CARE MANAGEMENT SUMMARY */}
-      {/* -------------------------------------------------- */}
-
-      <section>
-        <div className="flex items-start justify-between gap-3">
-          <SectionHeading
-            description="Plans, rising risk, and calls that still need a clinician."
-            title="Care management summary"
-          />
-
-          {careMetricsComingSoon ? <StatusChip color="default">Coming soon</StatusChip> : null}
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          {viewSnapshot.care.map((item) => (
+          <section className="grid items-start gap-4 xl:grid-cols-2">
             <Card
-              key={item.label}
               className="border border-separator bg-surface"
               style={{ ...panelStyle, padding: 20 }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm text-muted">{item.label}</p>
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Completed services</h2>
 
-                {'comingSoon' in item && item.comingSoon && (
-                  <StatusChip color="default">Coming soon</StatusChip>
-                )}
+                  <p className="text-sm text-muted">Finished work against what was scheduled.</p>
+                </div>
+
+                <ChartLegend
+                  items={[
+                    {
+                      label: 'Completed',
+                      color: 'var(--foreground)',
+                    },
+                    {
+                      label: 'Scheduled',
+                      color: 'var(--accent)',
+                    },
+                  ]}
+                />
               </div>
 
-              <p className="mt-3 text-3xl font-semibold tracking-tight">{item.value}</p>
-
-              {item.progress != null ? (
-                <ProgressBar
-                  aria-label={item.label}
-                  className="mt-4"
-                  color={item.progressColor}
-                  value={item.progress}
-                >
-                  <ProgressBar.Track
-                    style={{
-                      borderRadius: 999,
-                      height: 6,
-                    }}
-                  >
-                    <ProgressBar.Fill style={{ borderRadius: 999 }} />
-                  </ProgressBar.Track>
-                </ProgressBar>
-              ) : null}
-
-              <p className="mt-3 text-sm text-muted">{item.detail}</p>
+              <ServiceBarChart
+                completed={viewSnapshot.services.completed}
+                labels={viewSnapshot.services.labels}
+                scheduled={viewSnapshot.services.scheduled}
+              />
             </Card>
-          ))}
-        </div>
-      </section>
 
-      {/* -------------------------------------------------- */}
-      {/* COMPLETED SERVICES + TIME TO REVIEW */}
-      {/* -------------------------------------------------- */}
+            <Card
+              className="border border-separator bg-surface"
+              style={{ ...panelStyle, padding: 20 }}
+            >
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Time to review</h2>
 
-      <section className="grid items-start gap-4 xl:grid-cols-2">
-        <Card className="border border-separator bg-surface" style={{ ...panelStyle, padding: 20 }}>
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Completed services</h2>
+                  <p className="text-sm text-muted">
+                    Hours from a device reading to clinician review.
+                  </p>
+                </div>
 
-              <p className="text-sm text-muted">Finished work against what was scheduled.</p>
-            </div>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {timeToReviewComingSoon ? (
+                    <StatusChip color="default">Coming soon</StatusChip>
+                  ) : null}
 
-            <ChartLegend
-              items={[
-                {
-                  label: 'Completed',
-                  color: 'var(--foreground)',
-                },
-                {
-                  label: 'Scheduled',
-                  color: 'var(--accent)',
-                },
-              ]}
-            />
-          </div>
+                  <ChartLegend
+                    items={[
+                      {
+                        label: 'Typical',
+                        color: 'var(--foreground)',
+                      },
+                      {
+                        label: 'Delayed',
+                        color: 'var(--accent)',
+                      },
+                      {
+                        label: 'Escalated',
+                        color: 'var(--danger)',
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
 
-          <ServiceBarChart
-            completed={viewSnapshot.services.completed}
-            labels={viewSnapshot.services.labels}
-            scheduled={viewSnapshot.services.scheduled}
-          />
-        </Card>
-
-        <Card className="border border-separator bg-surface" style={{ ...panelStyle, padding: 20 }}>
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Time to review</h2>
-
-              <p className="text-sm text-muted">Hours from a device reading to clinician review.</p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {timeToReviewComingSoon ? <StatusChip color="default">Coming soon</StatusChip> : null}
-
-              <ChartLegend
-                items={[
+              <ComplianceChart
+                labels={compliance.labels}
+                series={[
                   {
-                    label: 'Typical',
+                    name: 'Typical',
                     color: 'var(--foreground)',
+                    values: compliance.onTime,
                   },
                   {
-                    label: 'Delayed',
+                    name: 'Delayed',
                     color: 'var(--accent)',
+                    values: compliance.late,
                   },
                   {
-                    label: 'Escalated',
+                    name: 'Escalated',
                     color: 'var(--danger)',
+                    values: compliance.missed,
                   },
                 ]}
               />
-            </div>
-          </div>
+            </Card>
+          </section>
 
-          <ComplianceChart
-            labels={compliance.labels}
-            series={[
-              {
-                name: 'Typical',
-                color: 'var(--foreground)',
-                values: compliance.onTime,
-              },
-              {
-                name: 'Delayed',
-                color: 'var(--accent)',
-                values: compliance.late,
-              },
-              {
-                name: 'Escalated',
-                color: 'var(--danger)',
-                values: compliance.missed,
-              },
-            ]}
-          />
-        </Card>
-      </section>
+          {/* -------------------------------------------------- */}
+          {/* PATIENT SUMMARY */}
+          {/* -------------------------------------------------- */}
 
-      {/* -------------------------------------------------- */}
-      {/* PATIENT SUMMARY */}
-      {/* -------------------------------------------------- */}
-
-      <section>
-        <Card className="border border-separator bg-surface" style={{ ...panelStyle, padding: 20 }}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Patient summary</h2>
-
-              <p className="text-sm text-muted">
-                Latest device reading for patients in RPM and care management.
-              </p>
-            </div>
-
-            <ToggleButtonGroup
-              disallowEmptySelection
-              selectedKeys={new Set([statusFilter])}
-              selectionMode="single"
-              size="sm"
-              onSelectionChange={(keys) => {
-                const next = Array.from(keys)[0]
-
-                if (next) {
-                  setStatusFilter(String(next) as StatusFilter)
-                }
-              }}
+          <section>
+            <Card
+              className="border border-separator bg-surface"
+              style={{ ...panelStyle, padding: 20 }}
             >
-              {statusFilters.map((filter) => (
-                <ToggleButton key={filter} id={filter}>
-                  {filter === 'all' ? 'All' : filter}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-          </div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Patient summary</h2>
 
-          {visiblePatients.length === 0 ? (
-            <EmptyState className="py-10 text-center text-sm text-muted">
-              No patients match the current search or status.
-            </EmptyState>
-          ) : (
-            <ul className="mt-4">
-              {visiblePatients.map((patient: any, index: number) => (
-                <li key={patient.name}>
-                  {index > 0 ? <Separator /> : null}
+                  <p className="text-sm text-muted">
+                    Latest device reading for patients in RPM and care management.
+                  </p>
+                </div>
 
-                  <div className="grid items-center gap-3 py-3 sm:grid-cols-[1.4fr_0.8fr_1fr_auto]">
-                    <div className="flex items-center gap-3">
-                      <Avatar size="sm">
-                        <Avatar.Fallback>{patient.initial}</Avatar.Fallback>
-                      </Avatar>
+                <ToggleButtonGroup
+                  disallowEmptySelection
+                  selectedKeys={new Set([statusFilter])}
+                  selectionMode="single"
+                  size="sm"
+                  onSelectionChange={(keys) => {
+                    const next = Array.from(keys)[0]
 
-                      <div>
-                        <p className="font-medium">{patient.name}</p>
+                    if (next) {
+                      setStatusFilter(String(next) as StatusFilter)
+                    }
+                  }}
+                >
+                  {statusFilters.map((filter) => (
+                    <ToggleButton key={filter} id={filter}>
+                      {filter === 'all' ? 'All' : filter}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </div>
 
-                        <p className="text-sm text-muted">
-                          {patient.age != null ? `${patient.age} years` : 'Age unavailable'}
-                          {' · '}
-                          {patient.condition}
-                        </p>
+              {visiblePatients.length === 0 ? (
+                <EmptyState className="py-10 text-center text-sm text-muted">
+                  No patients match the current search or status.
+                </EmptyState>
+              ) : (
+                <ul className="mt-4">
+                  {visiblePatients.map((patient: any, index: number) => (
+                    <li key={patient.name}>
+                      {index > 0 ? <Separator /> : null}
+
+                      <div className="grid items-center gap-3 py-3 sm:grid-cols-[1.4fr_0.8fr_1fr_auto]">
+                        <div className="flex items-center gap-3">
+                          <Avatar size="sm">
+                            <Avatar.Fallback>{patient.initial}</Avatar.Fallback>
+                          </Avatar>
+
+                          <div>
+                            <p className="font-medium">{patient.name}</p>
+
+                            <p className="text-sm text-muted">
+                              {patient.age != null ? `${patient.age} years` : 'Age unavailable'}
+                              {' · '}
+                              {patient.condition}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-sm text-muted">{patient.program}</p>
+
+                        <div>
+                          <p className="text-sm font-medium">{patient.reading}</p>
+
+                          <p className="text-xs text-muted">
+                            {patient.device} · {patient.when}
+                          </p>
+                        </div>
+
+                        <StatusChip color={statusColor(patient.status)}>
+                          {patient.status}
+                        </StatusChip>
                       </div>
-                    </div>
-
-                    <p className="text-sm text-muted">{patient.program}</p>
-
-                    <div>
-                      <p className="text-sm font-medium">{patient.reading}</p>
-
-                      <p className="text-xs text-muted">
-                        {patient.device} · {patient.when}
-                      </p>
-                    </div>
-
-                    <StatusChip color={statusColor(patient.status)}>{patient.status}</StatusChip>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </section>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </section>
+        </>
+      )}
     </div>
   )
 }

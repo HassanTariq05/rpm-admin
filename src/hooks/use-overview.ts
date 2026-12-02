@@ -1,14 +1,27 @@
 import { useOverviewService } from '@/services/overview-services/overview-services'
 import { useQuery } from '@tanstack/react-query'
 
-export function useOverviewDashboard(orgId: string, yearMonth: string, page = 1, pageSize = 50) {
-  console.log('Here')
+export function useOverviewDashboard(
+  orgId: string | null,
+  from: string,
+  to: string,
+  page = 1,
+  pageSize = 50,
+) {
   const service = useOverviewService()
-  console.log('orgId: ', orgId)
 
   return useQuery({
-    queryKey: ['emr-dashboard', orgId, yearMonth, page, pageSize],
-    queryFn: () => service.getDashboard({ organisationId: orgId!, yearMonth, page, pageSize }),
-    enabled: !!orgId,
+    queryKey: ['emr-dashboard', orgId, from, to, page, pageSize],
+
+    queryFn: () =>
+      service.getDashboard({
+        organisationId: orgId!,
+        from,
+        to,
+        page,
+        pageSize,
+      }),
+
+    enabled: Boolean(orgId && from && to),
   })
 }
