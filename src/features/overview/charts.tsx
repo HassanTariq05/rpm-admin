@@ -1,69 +1,57 @@
 type BarChartProps = {
-  completed: number[];
-  labels: string[];
-  scheduled: number[];
-};
-
-type LineChartProps = {
-  labels: string[];
-  series: Array<{
-    color: string;
-    name: string;
-    values: number[];
-  }>;
-};
-
-function smoothPath(
-  values: number[],
-  width: number,
-  height: number,
-  max: number,
-  min = 0,
-) {
-  const step = values.length > 1 ? width / (values.length - 1) : width;
-  const span = max - min || 1;
-  const points = values.map((value, index) => ({
-    x: index * step,
-    y: height - ((value - min) / span) * (height - 8) - 4,
-  }));
-  let path = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height}`;
-
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const current = points[index];
-    const next = points[index + 1];
-    const control = (current.x + next.x) / 2;
-
-    path += ` C ${control} ${current.y}, ${control} ${next.y}, ${next.x} ${next.y}`;
-  }
-
-  return path;
+  completed: number[]
+  labels: string[]
+  scheduled: number[]
 }
 
-export function Sparkline({
-  color,
-  values,
-}: {
-  color: string;
-  values: number[];
-}) {
-  const width = 112;
-  const height = 36;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const step = values.length > 1 ? width / (values.length - 1) : width;
+type LineChartProps = {
+  labels: string[]
+  series: Array<{
+    color: string
+    name: string
+    values: number[]
+  }>
+}
+
+function smoothPath(values: number[], width: number, height: number, max: number, min = 0) {
+  const step = values.length > 1 ? width / (values.length - 1) : width
+  const span = max - min || 1
   const points = values.map((value, index) => ({
     x: index * step,
     y: height - ((value - min) / span) * (height - 8) - 4,
-  }));
-  let line = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height}`;
+  }))
+  let path = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height}`
 
   for (let index = 0; index < points.length - 1; index += 1) {
-    const current = points[index];
-    const next = points[index + 1];
-    const control = (current.x + next.x) / 2;
+    const current = points[index] ?? { x: 0, y: height }
+    const next = points[index + 1] ?? { x: width, y: height }
+    const control = ((current.x + next.x) / 2) as any
 
-    line += ` C ${control} ${current.y}, ${control} ${next.y}, ${next.x} ${next.y}`;
+    path += ` C ${control} ${current.y}, ${control} ${next.y}, ${next.x} ${next.y}`
+  }
+
+  return path
+}
+
+export function Sparkline({ color, values }: { color: string; values: number[] }) {
+  const width = 112
+  const height = 36
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || 1
+  const step = values.length > 1 ? width / (values.length - 1) : width
+  const points = values.map((value, index) => ({
+    x: index * step,
+    y: height - ((value - min) / span) * (height - 8) - 4,
+  }))
+  let line = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height}`
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const current = points[index]
+    const next = points[index + 1]
+    const control = (current.x + next.x) / 2
+
+    line += ` C ${control} ${current.y}, ${control} ${next.y}, ${next.x} ${next.y}`
   }
 
   return (
@@ -82,18 +70,14 @@ export function Sparkline({
         strokeWidth="1.75"
       />
     </svg>
-  );
+  )
 }
 
-export function ServiceBarChart({
-  completed,
-  labels,
-  scheduled,
-}: BarChartProps) {
-  const peak = Math.max(...completed, ...scheduled, 1);
-  const step = peak > 400 ? 200 : peak > 150 ? 50 : peak > 40 ? 20 : 10;
-  const max = Math.ceil(peak / step) * step;
-  const ticks = [0, max / 2, max];
+export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps) {
+  const peak = Math.max(...completed, ...scheduled, 1)
+  const step = peak > 400 ? 200 : peak > 150 ? 50 : peak > 40 ? 20 : 10
+  const max = Math.ceil(peak / step) * step
+  const ticks = [0, max / 2, max]
 
   return (
     <div>
@@ -107,10 +91,7 @@ export function ServiceBarChart({
           <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-separator" />
           <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-separator" />
           {labels.map((label, index) => (
-            <div
-              key={label}
-              className="flex h-full items-end justify-center gap-1"
-            >
+            <div key={label} className="flex h-full items-end justify-center gap-1">
               <span
                 className="w-2.5 rounded-t-sm bg-foreground/80"
                 style={{ height: `${(completed[index] / max) * 100}%` }}
@@ -131,18 +112,18 @@ export function ServiceBarChart({
         ))}
       </div>
     </div>
-  );
+  )
 }
 
 export function ComplianceChart({ labels, series }: LineChartProps) {
-  const width = 520;
-  const height = 176;
-  const values = series.flatMap((item) => item.values);
-  const lowest = Math.min(...values);
-  const highest = Math.max(...values);
-  const padding = Math.max((highest - lowest) * 0.35, 4);
-  const max = highest + padding;
-  const min = Math.max(0, lowest - padding);
+  const width = 520
+  const height = 176
+  const values = series.flatMap((item) => item.values)
+  const lowest = Math.min(...values)
+  const highest = Math.max(...values)
+  const padding = Math.max((highest - lowest) * 0.35, 4)
+  const max = highest + padding
+  const min = Math.max(0, lowest - padding)
 
   return (
     <div>
@@ -153,8 +134,8 @@ export function ComplianceChart({ labels, series }: LineChartProps) {
         viewBox={`0 0 ${width} ${height}`}
       >
         {[0, 0.5, 1].map((step) => {
-          const span = max - min || 1;
-          const y = height - (step * span) / span * (height - 8) - 4;
+          const span = max - min || 1
+          const y = height - ((step * span) / span) * (height - 8) - 4
 
           return (
             <line
@@ -167,7 +148,7 @@ export function ComplianceChart({ labels, series }: LineChartProps) {
               y1={y}
               y2={y}
             />
-          );
+          )
         })}
         {series.map((item) => (
           <path
@@ -190,25 +171,18 @@ export function ComplianceChart({ labels, series }: LineChartProps) {
         ))}
       </div>
     </div>
-  );
+  )
 }
 
-export function ChartLegend({
-  items,
-}: {
-  items: Array<{ color: string; label: string }>;
-}) {
+export function ChartLegend({ items }: { items: Array<{ color: string; label: string }> }) {
   return (
     <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
       {items.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1.5">
-          <span
-            className="size-2 rounded-full"
-            style={{ backgroundColor: item.color }}
-          />
+          <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
           {item.label}
         </span>
       ))}
     </div>
-  );
+  )
 }
