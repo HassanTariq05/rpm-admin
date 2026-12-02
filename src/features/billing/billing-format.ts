@@ -36,12 +36,13 @@ export function billingChoices(values: readonly string[]) {
 }
 
 export function billingDate(value: string) {
-  const date = new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
+  const date = new Date(value)
+
   return Number.isNaN(date.getTime())
     ? value
     : dateFormatter({
         dateStyle: 'medium',
-        ...(value.length === 10 ? { timeZone: 'UTC' } : { timeStyle: 'short' }),
+        timeZone: 'UTC',
       }).format(date)
 }
 

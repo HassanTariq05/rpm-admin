@@ -23,6 +23,7 @@ import {
   Sun,
   UsersRound,
   ChartNoAxesCombined,
+  ChartPie,
   type LucideIcon,
 } from 'lucide-react'
 import { Button, Dropdown } from '@heroui/react'
@@ -43,6 +44,7 @@ import './app-shell.css'
 
 type AppPath =
   | '/'
+  | '/overview'
   | '/patients'
   | '/devices'
   | '/orders'
@@ -65,6 +67,7 @@ const navItems: {
   administration?: boolean
 }[] = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
+  { label: 'Overview', to: '/overview', icon: ChartPie },
   { label: 'Patients', to: '/patients', icon: UsersRound },
   { label: 'Devices', to: '/devices', icon: MonitorSmartphone },
   { label: 'Device Readings', to: '/device-readings', icon: Activity },
@@ -79,6 +82,7 @@ const navItems: {
 
 const pageTitles: Record<AppPath, string> = {
   '/': 'Dashboard',
+  '/overview': 'Overview',
   '/patients': 'Patients',
   '/devices': 'Devices',
   '/device-readings': 'Device Readings',

@@ -8,6 +8,7 @@ import { PreferencesProvider } from '@/app/context/preferences-context'
 import { queryClient } from '@/lib/query-client'
 import { useTheme } from '@/contexts/theme-context'
 import { AuthProvider } from '@/app/context/auth-provider'
+import { OverviewProvider } from '@/features/overview/overview-context'
 
 export function AppProviders({ children }: { children: ReactNode }) {
   useAppTranslation()
@@ -17,22 +18,24 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <PreferencesProvider>
-          {children}
-          {createPortal(
-            <div data-live-announcer="true">
-              <Toaster
-                theme={theme}
-                containerAriaLabel={t('Notifications')}
-                toastOptions={{ closeButtonAriaLabel: t('Close') }}
-                className="app-toaster"
-                position="bottom-right"
-                richColors
-                closeButton
-              />
-            </div>,
-            document.body,
-          )}
-          {import.meta.env.DEV ? <ReactQueryDevtools initialIsOpen={false} /> : null}
+          <OverviewProvider>
+            {children}
+            {createPortal(
+              <div data-live-announcer="true">
+                <Toaster
+                  theme={theme}
+                  containerAriaLabel={t('Notifications')}
+                  toastOptions={{ closeButtonAriaLabel: t('Close') }}
+                  className="app-toaster"
+                  position="bottom-right"
+                  richColors
+                  closeButton
+                />
+              </div>,
+              document.body,
+            )}
+            {import.meta.env.DEV ? <ReactQueryDevtools initialIsOpen={false} /> : null}
+          </OverviewProvider>
         </PreferencesProvider>
       </AuthProvider>
     </QueryClientProvider>

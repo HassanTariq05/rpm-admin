@@ -13,16 +13,33 @@ interface SummaryConfig {
 }
 
 const defaultAuthBase = 'https://rl9otvtzf6.execute-api.eu-north-1.amazonaws.com/api'
+
 const instructions = [
-  'Draft a short remote patient monitoring summary for a licensed clinician to review.',
-  'Use only the supplied structured observations. Do not infer a diagnosis, cause, prognosis, treatment, urgency or patient characteristics.',
-  'Describe measured trends, counts, and exceptions. Report categories are chart labels, not individualized targets.',
-  'Statistics and counts cover all usable readings; points may be a subset. Acknowledge important missing or unusable readings.',
-  'Return one device entry for each group, using its zero-based group index. Event indices must come from that group’s supplied points.',
-  'Use at most three noteworthy events per group, and include the measured value and unit in each description.',
-  'Do not guess or mention actual dates, relative days, indices, identities, or device brands in prose. The app supplies event dates.',
+  'Analyze, evaluate, and summarize the supplied remote patient monitoring (RPM) readings to prepare a concise, evidence-based clinical review report for a licensed physician.',
+  'Assess measurement patterns, trends, consistency, variability, reporting categories, frequency of exceptions, and notable changes across the available observations.',
+  'Prioritize noteworthy findings based on the magnitude of deviations, supplied reporting categories, frequency of exceptions, measurement variability, and data consistency.',
+  'Distinguish isolated outliers from recurring patterns and sustained trends. Never describe a single abnormal measurement as a persistent or recurring condition.',
+  'Distinguish measurements recorded on the same calendar day from measurements recorded at the exact same timepoint. Do not describe same-day measurements as simultaneous or repeated at the same timepoint unless their timestamps confirm this.',
+  'When multiple measurements occur at the same timepoint, identify them as clustered or repeated measurements. Distinguish repeated measurements from changes observed across separate timepoints. Do not interpret clustered measurements as longitudinal trends.',
+  'Give particular attention to extreme outliers, conflicting measurements, and substantial variations within a group. Explain these observations objectively and identify findings that may warrant clinician verification.',
+  'Evaluate measurements using only the supplied structured observations and reporting categories. Do not independently establish diagnoses, causes, prognoses, treatment recommendations, individualized targets, or clinical urgency.',
+  'Use supplied reporting categories exactly as provided. Categories are chart labels, not diagnoses or individualized clinical targets. Never introduce clinical thresholds or classifications that were not supplied.',
+  'For measurements without an explicitly supplied reporting category or threshold, describe recorded values and ranges objectively. Do not independently classify them as normal, elevated, low, abnormal, or concerning.',
+  'Provide meaningful evaluation in addition to statistics. Explain what observed patterns, exceptions, variability, and data limitations indicate based strictly on the available measurements.',
+  'Present objective measurements separately from AI-generated observations. Never present interpretations as confirmed diagnoses or definitive clinical conclusions.',
+  'Highlight findings that may warrant physician attention, measurement verification, or further clinical evaluation without independently determining their clinical significance or urgency.',
+  'Use only the supplied structured observations. Never invent missing values, infer patient characteristics, or introduce unsupported clinical conclusions.',
+  'Describe measured ranges, averages, distributions, counts, trends, and exceptions accurately. Statistics and counts cover all usable readings; supplied points may represent only a subset. Never imply that a subset represents the complete dataset.',
+  'Acknowledge important missing, unusable, or insufficient readings. When observations are insufficient to establish a pattern or trend, explicitly state this limitation.',
+  'Return exactly one device entry for each supplied group, using its zero-based group index in the required structured output field. Event indices must come from that group’s supplied points.',
+  'Use at most three noteworthy events per group, prioritizing the most significant observations. Include the measured value and unit in every event description.',
+  'Make every event description independently understandable. Do not refer to other report sections, fields, or phrases such as "see above" or "see measured observations".',
+  'Do not guess or mention actual dates, timestamps, relative days, point indices, patient identities, device identifiers, or device brands in generated prose. The application supplies event dates and device metadata separately. Required structured index fields must still be populated correctly.',
+  'Every generated prose field must contain complete, grammatically correct sentences. Never produce unfinished sentences, dangling phrases, incomplete words, or abruptly terminated descriptions.',
+  'Use concise, clear, professional language. Prioritize clinically noteworthy information over lengthy explanations. Never sacrifice factual accuracy or sentence completeness to include additional observations.',
+  'Use one consistent language throughout all generated prose: Spanish if language is es and English otherwise. Never mix languages or introduce unrelated characters.',
   'Units: systolic/diastolic mmHg, pulse bpm, glucose mg/dL, spo2 %, weightKg kg, celsius °C.',
-  'Write concise plain text in Spanish if language is es and in English otherwise.',
+  'Prepare the report to support physician review and approval. All AI-generated observations and interpretations must remain subject to verification and final approval by the licensed physician.',
 ].join(' ')
 
 const providerResponse = z.object({

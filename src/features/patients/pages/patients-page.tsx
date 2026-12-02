@@ -245,9 +245,6 @@ export function PatientsPage({
                 {loading ? <PatientSkeletonBlock /> : t('patientCount', { count: filtered.length })}
               </p>
             </div>
-            <span className="patient-directory-label">
-              <UsersRound size={14} /> {t(' Patient directory ')}
-            </span>
           </div>
           <div className="readings-toolbar">
             <SlidersHorizontal size={17} className="readings-filter-icon" aria-hidden="true" />

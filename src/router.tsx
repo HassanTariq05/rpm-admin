@@ -39,6 +39,7 @@ import OtpPage from '@/features/auth/otp/page'
 import PasswordResetPage from '@/features/auth/password-reset/page'
 import { lazy, Suspense } from 'react'
 import { deviceScanPath } from '@/features/patients/device-scanning/scan-handoff'
+import { OverviewPage } from './features/overview/page'
 const PublicDeviceScanPage = lazy(() =>
   import('@/features/patients/pages/public-device-scan-page').then((module) => ({
     default: module.PublicDeviceScanPage,
@@ -49,9 +50,9 @@ function NotFoundPage() {
   useAppTranslation()
 
   return (
-    <div className="panel mx-auto max-w-xl p-10 text-center">
+    <div className="panel mx-auto max-w-xl min-h-full p-10 text-center">
       <p className="eyebrow">{t('404 · Not found')}</p>
-      <h1 className="mt-2 text-2xl font-bold">{t('This page isn’t on the care plan.')}</h1>
+      <h1 className="mt-2 text-2xl font-bold">{t('This page isn’t on the RPM.')}</h1>
       <p className="muted mt-2 text-sm">
         {t('The route may have moved, or the URL may be incorrect.')}
       </p>
@@ -213,6 +214,12 @@ const reportsRoute = createRoute({
   component: ReportsPage,
 })
 
+const overviewRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/overview',
+  component: OverviewPage,
+})
+
 const bloodGlucoseReportRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/reports/blood-glucose',
@@ -315,6 +322,7 @@ const routeTree = rootRoute.addChildren([
     rolesRoute,
     manageRolesRoute,
     manageRoleRoute,
+    overviewRoute,
   ]),
   loginRoute,
   signupRoute,
