@@ -47,8 +47,8 @@ export function Sparkline({ color, values }: { color: string; values: number[] }
   let line = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height}`
 
   for (let index = 0; index < points.length - 1; index += 1) {
-    const current = points[index]
-    const next = points[index + 1]
+    const current = points[index] ?? { x: 0, y: height }
+    const next = points[index + 1] ?? { x: width, y: height }
     const control = (current.x + next.x) / 2
 
     line += ` C ${control} ${current.y}, ${control} ${next.y}, ${next.x} ${next.y}`
@@ -94,12 +94,12 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
             <div key={label} className="flex h-full items-end justify-center gap-1">
               <span
                 className="w-2.5 rounded-t-sm bg-foreground/80"
-                style={{ height: `${(completed[index] / max) * 100}%` }}
+                style={{ height: `${((completed[index] ?? 0) / max) * 100}%` }}
                 title={`${label} completed ${completed[index]}`}
               />
               <span
                 className="w-2.5 rounded-t-sm bg-accent"
-                style={{ height: `${(scheduled[index] / max) * 100}%` }}
+                style={{ height: `${((scheduled[index] ?? 0) / max) * 100}%` }}
                 title={`${label} scheduled ${scheduled[index]}`}
               />
             </div>
