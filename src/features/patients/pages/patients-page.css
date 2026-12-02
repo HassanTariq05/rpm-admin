@@ -116,6 +116,33 @@
   align-items: center;
   gap: 11px;
 }
+.patient-identity-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.patient-email {
+  overflow: hidden;
+  max-width: 200px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.patient-program {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #8b5cf6 14%, transparent);
+  color: #8b5cf6;
+  font-size: 11px;
+  font-weight: 600;
+}
 .patient-avatar {
   display: flex;
   align-items: center;
@@ -357,17 +384,6 @@
   width: 41px;
   height: 41px;
 }
-.patient-program {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--patient-tone) 7%, var(--panel));
-  color: var(--patient-tone);
-  font-size: 11px;
-  font-weight: 600;
-}
 .patient-action {
   background: var(--panel);
   color: var(--patient-violet);
@@ -591,6 +607,36 @@
   .patient-form-section-title > span {
     display: none;
   }
+}
+
+.patient-mrn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.patient-mrn:hover {
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.patient-mrn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.patient-mrn-empty {
+  color: var(--muted);
 }
 
 .patient-editor-modal.modal__dialog {
@@ -2450,7 +2496,8 @@
   color: inherit;
   font-size: inherit;
 }
-.report-period-text:is(:hover, :focus-visible, :focus-within, [data-focus-visible='true']) [data-slot='autocomplete-value'] {
+.report-period-text:is(:hover, :focus-visible, :focus-within, [data-focus-visible='true'])
+  [data-slot='autocomplete-value'] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

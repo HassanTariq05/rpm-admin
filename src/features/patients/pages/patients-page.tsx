@@ -58,6 +58,7 @@ import { dateFormatter, translate as t, useAppTranslation } from '@/i18n'
 import '@/features/device-readings/readings.css'
 import './patients-page.css'
 import { PatientInteractiveReportDialog } from '../components/patient-interactive-report-dialog'
+import { Check, Copy } from 'lucide-react'
 
 const groups = ['All patients', 'Active', 'Inactive'] as const
 const groupIcons = [UsersRound, ShieldCheck, UserRound]
@@ -98,16 +99,20 @@ export function PatientsPage({
   }))
   const [group, setGroup] = useState<string>('All patients')
   const [search, setSearch] = useState('')
-  const columns = useTableColumnVisibility({
-    patient: 'Patient',
-    mrn: 'MRN',
-    dob: 'Date of birth',
-    gender: 'Gender',
-    contact: 'Contact',
-    blood: 'Blood group',
-    ...(scope.isSuperAdmin ? { organization: 'Organization' } : {}),
-    status: 'Status',
-  })
+  const columns = useTableColumnVisibility(
+    {
+      mrn: 'MRN',
+      patient: 'Patient',
+      dob: 'Date of birth',
+      gender: 'Gender',
+      contact: 'Contact',
+      program: 'Program',
+      blood: 'Blood group',
+      ...(scope.isSuperAdmin ? { organization: 'Organization' } : {}),
+      status: 'Status',
+    },
+    ['mrn', 'patient', 'program', 'status'],
+  )
   const [descending, setDescending] = useState(false)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
@@ -118,6 +123,7 @@ export function PatientsPage({
   const [interactiveReport, setInteractiveReport] = useState<PatientRecord | null>(null)
   const [confirmation, setConfirmation] = useState('')
   const [deleting, setDeleting] = useState<(typeof patients)[number] | null>(null)
+  const [copiedMrn, setCopiedMrn] = useState<string | null>(null)
   const filtered = patients
     .filter(
       (patient) =>
@@ -368,6 +374,7 @@ export function PatientsPage({
                   <table className="readings-table patient-roster-table" aria-label={t('Patients')}>
                     <thead>
                       <tr>
+                        <ColumnHeading column="mrn">{t('MRN')}</ColumnHeading>
                         <ColumnHeading
                           column="patient"
                           aria-sort={descending ? 'descending' : 'ascending'}
@@ -377,7 +384,7 @@ export function PatientsPage({
                             {descending ? '↓' : '↑'}
                           </button>
                         </ColumnHeading>
-                        <ColumnHeading column="mrn">{t('MRN')}</ColumnHeading>
+                        <ColumnHeading column="program">{t('Program')}</ColumnHeading>
                         <ColumnHeading column="dob">{t('Date of birth')}</ColumnHeading>
                         <ColumnHeading column="gender">{t('Gender')}</ColumnHeading>
                         <ColumnHeading column="contact">{t('Contact')}</ColumnHeading>
@@ -397,6 +404,34 @@ export function PatientsPage({
                           key={patient.id}
                           className={`patient-tone-${tones[groups.indexOf(patient.status)]}`}
                         >
+                          <ColumnCell column="mrn">
+                            {patient.mrn ? (
+                              <button
+                                type="button"
+                                className="patient-mrn"
+                                title={t('Copy MRN')}
+                                aria-label={t('Copy MRN')}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  navigator.clipboard.writeText(patient.mrn)
+                                  setCopiedMrn(patient.mrn)
+                                  setTimeout(
+                                    () => setCopiedMrn((c) => (c === patient.mrn ? null : c)),
+                                    1200,
+                                  )
+                                }}
+                              >
+                                {patient.mrn}
+                                {copiedMrn === patient.mrn ? (
+                                  <Check size={12} />
+                                ) : (
+                                  <Copy size={12} />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="patient-mrn-empty">—</span>
+                            )}
+                          </ColumnCell>
                           <ColumnCell column="patient">
                             <RecordOpenButton
                               className="patient-identity"
@@ -413,13 +448,18 @@ export function PatientsPage({
                               <span className="patient-avatar" aria-hidden="true">
                                 {t(getInitials(patient.name))}
                               </span>
-                              <div>
+                              <div className="patient-identity-text">
                                 <strong className="record-open-label">{patient.name}</strong>
+                                {patient.email && (
+                                  <span className="patient-email">{patient.email}</span>
+                                )}
                               </div>
                             </RecordOpenButton>
                           </ColumnCell>
-                          <ColumnCell column="mrn">
-                            <span className="patient-mrn">{patient.mrn || '—'}</span>
+                          <ColumnCell column="program">
+                            <span className="patient-program">
+                              <span>{'RPM'}</span>
+                            </span>
                           </ColumnCell>
                           <ColumnCell column="dob">
                             <div className="patient-birth-cell">

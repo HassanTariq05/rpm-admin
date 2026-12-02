@@ -117,8 +117,8 @@ export function BloodPressureReportPage() {
         <section className="panel monitoring-card" aria-labelledby="pressure-trend">
           <div className="monitoring-chart-heading">
             <div>
-              <h3 id="pressure-trend">{t('Blood pressure trend')}</h3>
-              <p>{t('Each pair shows systolic and diastolic pressure in mmHg.')}</p>
+              <h3 id="pressure-trend">{t('Blood pressure readings')}</h3>
+              <p>{t('Explore blood pressure measurements over time or by value.')}</p>
             </div>
             <p className="monitoring-period">
               <CalendarDays size={15} aria-hidden="true" />
