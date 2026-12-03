@@ -39,7 +39,16 @@ import OtpPage from '@/features/auth/otp/page'
 import PasswordResetPage from '@/features/auth/password-reset/page'
 import { lazy, Suspense } from 'react'
 import { deviceScanPath } from '@/features/patients/device-scanning/scan-handoff'
+import {
+  EncounterLoading,
+  EncounterPageLayout,
+} from '@/features/patients/encounters/encounter-loading'
 import { OverviewPage } from './features/overview/page'
+const PatientEncountersPage = lazy(() =>
+  import('@/features/patients/encounters/patient-encounters-page').then((module) => ({
+    default: module.PatientEncountersPage,
+  })),
+)
 const PublicDeviceScanPage = lazy(() =>
   import('@/features/patients/pages/public-device-scan-page').then((module) => ({
     default: module.PublicDeviceScanPage,
@@ -130,9 +139,51 @@ function PatientsRoutePage() {
       onLinkedPatientClose={() => {
         void navigate({ search: {}, replace: true })
       }}
+      onOpenEncounter={(id) => {
+        void navigate({
+          to: '/patients/$patientId/encounters',
+          params: { patientId: id },
+          search: {},
+        })
+      }}
     />
   )
 }
+
+const patientEncountersRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/patients/$patientId/encounters',
+  beforeLoad: () => {
+    if (!patientPermissions(useAuthStore.getState().auth.user).read)
+      throw redirect({ to: '/', replace: true })
+  },
+  validateSearch: (search: Record<string, unknown>): { noteId?: string } => ({
+    noteId:
+      typeof search.noteId === 'string' && search.noteId.length <= 200
+        ? search.noteId.trim() || undefined
+        : undefined,
+  }),
+  component: function PatientEncountersRoutePage() {
+    const { patientId } = patientEncountersRoute.useParams()
+    const { noteId } = patientEncountersRoute.useSearch()
+    const navigate = patientEncountersRoute.useNavigate()
+    const canRead = useAuthStore((state) => patientPermissions(state.auth.user).read)
+    if (!canRead) return <Navigate to="/" replace />
+    return (
+      <EncounterPageLayout>
+        <Suspense fallback={<EncounterLoading detail={!!noteId} />}>
+          <PatientEncountersPage
+            patientId={patientId}
+            noteId={noteId}
+            onOpen={(id) => {
+              void navigate({ search: id ? { noteId: id } : {} })
+            }}
+          />
+        </Suspense>
+      </EncounterPageLayout>
+    )
+  },
+})
 
 const devicesRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
@@ -309,6 +360,7 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     dashboardRoute,
     patientsRoute,
+    patientEncountersRoute,
     devicesRoute,
     ordersRoute,
     billingRoute,

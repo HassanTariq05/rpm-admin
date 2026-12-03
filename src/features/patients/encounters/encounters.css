@@ -1,0 +1,284 @@
+.encounter-page {
+  min-width: 0;
+}
+.encounter-page .admin-page-header > div:has(> button) {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.encounter-workspace {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.encounter-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+  background: var(--surface);
+}
+.encounter-section {
+  padding: 0;
+}
+.encounter-section summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+.encounter-section summary::-webkit-details-marker {
+  display: none;
+}
+.encounter-section summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.75rem;
+}
+.encounter-letter {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-weight: 700;
+}
+.encounter-letter--subjective {
+  color: var(--admin-violet, #8b5cf6);
+}
+.encounter-letter--objective {
+  color: var(--admin-blue, #3b82f6);
+}
+.encounter-letter--assessment {
+  color: var(--admin-teal, #0d9488);
+}
+.encounter-letter--plan {
+  color: var(--admin-amber, #d97706);
+}
+.encounter-note-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  min-height: 1.65rem;
+}
+.encounter-note-heading .encounter-dictate.button {
+  width: 1.75rem;
+  min-width: 1.75rem;
+  height: 1.65rem;
+  padding: 0;
+  justify-self: end;
+}
+.encounter-dictation-message {
+  grid-column: 1 / -1;
+  justify-self: end;
+  text-align: end;
+}
+.encounter-timer {
+  position: sticky;
+  top: calc(3.5rem + 0.5rem);
+  z-index: 10;
+  min-width: 0;
+  align-self: start;
+}
+.encounter-timer-details {
+  padding-top: 0.75rem;
+}
+.encounter-timer-details[data-compact='true'] {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .encounter-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem);
+    align-items: start;
+  }
+  .encounter-timer {
+    grid-column: 2;
+    grid-row: 1;
+    top: calc(3.5rem + 1rem);
+  }
+  .encounter-sections {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .encounter-timer .encounter-timer-toggle {
+    display: none;
+  }
+  .encounter-timer-details[data-compact='true'] {
+    display: block;
+  }
+}
+
+.app-dialog.modal__dialog.encounter-dialog {
+  --encounter-dialog-width: 46rem;
+  --dialog-heading-size: 18px;
+  --dialog-icon-size: 34px;
+  width: min(var(--encounter-dialog-width), calc(100dvw - 2rem));
+  max-width: 100%;
+  padding-inline: clamp(1rem, 3vw, 1.75rem);
+}
+.app-dialog.modal__dialog.encounter-dialog--preview {
+  --encounter-dialog-width: 64rem;
+}
+.app-dialog.modal__dialog.encounter-dialog--confirmation {
+  --encounter-dialog-width: 36rem;
+}
+.encounter-dialog .modal__header {
+  border-bottom: 1px solid var(--border);
+  padding-inline-end: 2rem;
+}
+.encounter-dialog .modal__header > div {
+  align-items: center;
+}
+.encounter-dialog .modal-header-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--admin-violet, var(--accent));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.encounter-dialog .modal__heading {
+  margin: 0;
+}
+.encounter-dialog .modal__body {
+  padding-block: 1rem;
+}
+.encounter-dialog .modal__footer {
+  border-top: 1px solid var(--border);
+}
+.encounter-dialog-summary {
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-secondary);
+}
+@media (min-width: 640px) {
+  .app-dialog.modal__dialog.encounter-dialog {
+    width: min(var(--encounter-dialog-width), calc(100dvw - 5rem));
+  }
+}
+
+.encounter-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.875rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--admin-violet);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+.encounter-list-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.encounter-list-emblem,
+.encounter-list-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--admin-violet) 12%, transparent);
+  color: var(--admin-violet);
+}
+.encounter-list-emblem {
+  width: 2.875rem;
+  height: 2.875rem;
+}
+.encounter-list-create {
+  margin-inline-start: auto;
+}
+.encounter-skeleton-block {
+  background: color-mix(in srgb, var(--muted) 16%, var(--panel));
+}
+.encounter-list {
+  --encounter-columns: 2rem minmax(0, 1.15fr) minmax(0, 1fr) minmax(5.5rem, 7rem) 1rem;
+  padding: 0;
+}
+.encounter-list-heading {
+  padding: 0.9rem 1rem;
+}
+.encounter-list-columns {
+  display: grid;
+  grid-template-columns: var(--encounter-columns);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 3.875rem 0.5rem 1.25rem;
+  border-block: 1px solid var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.encounter-list-columns > :first-child {
+  grid-column: 2;
+}
+.encounter-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+}
+.encounter-list .encounter-list-open.button {
+  display: grid;
+  grid-template-columns: var(--encounter-columns);
+  align-items: center;
+  justify-content: stretch;
+  gap: 0.75rem;
+  width: 100%;
+  height: auto;
+  min-height: 3.25rem;
+  padding: 0.5rem;
+  white-space: normal;
+}
+.encounter-list-icon {
+  width: 2rem;
+  height: 2rem;
+}
+.encounter-list-delete {
+  justify-self: end;
+}
+@media (max-width: 640px) {
+  .encounter-list-heading {
+    border-bottom: 1px solid var(--border);
+  }
+  .encounter-list-columns {
+    display: none;
+  }
+  .encounter-list-row {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
+  .encounter-list .encounter-list-open.button {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon date status'
+      'icon provider status';
+    gap: 0.125rem 0.5rem;
+  }
+  .encounter-list-icon {
+    grid-area: icon;
+  }
+  .encounter-list-date {
+    grid-area: date;
+    font-size: 0.8125rem;
+  }
+  .encounter-list-provider {
+    grid-area: provider;
+    font-size: 0.75rem;
+  }
+  .encounter-list-status {
+    grid-area: status;
+  }
+  .encounter-list-open > svg:last-child {
+    display: none;
+  }
+}

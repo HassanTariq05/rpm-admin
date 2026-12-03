@@ -35,6 +35,7 @@ import {
   RefreshCw,
   Loader2,
   ChartNoAxesCombined,
+  ClipboardPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOrganizations } from '@/hooks/use-organizations'
@@ -67,9 +68,11 @@ const tones = ['violet', 'teal', 'rose']
 export function PatientsPage({
   linkedPatientId,
   onLinkedPatientClose,
+  onOpenEncounter,
 }: {
   linkedPatientId?: string
   onLinkedPatientClose?: () => void
+  onOpenEncounter?: (patientId: string) => void
 } = {}) {
   useAppTranslation()
 
@@ -601,6 +604,20 @@ export function PatientsPage({
                                     >
                                       <ChartNoAxesCombined size={15} />
                                       {t('Interactive Report')}
+                                    </Dropdown.Item>
+                                  )}
+
+                                  {onOpenEncounter && (
+                                    <Dropdown.Item
+                                      id="encounters"
+                                      onAction={() => onOpenEncounter(patient.id)}
+                                      isDisabled={
+                                        !scope.isSuperAdmin &&
+                                        patient.record.organisationId !== scope.orgId
+                                      }
+                                    >
+                                      <ClipboardPlus size={15} />
+                                      {t('Encounter/RPM Notes')}
                                     </Dropdown.Item>
                                   )}
 

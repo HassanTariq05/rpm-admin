@@ -13,7 +13,7 @@ import {
   DateRangePicker,
   RangeCalendar,
 } from '@heroui/react'
-import { getLocalTimeZone, today, type DateValue } from '@internationalized/date'
+import { getLocalTimeZone, toCalendarDate, today, type DateValue } from '@internationalized/date'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 
 import { ChartLegend, ComplianceChart, ServiceBarChart, Sparkline } from './charts'
@@ -23,10 +23,8 @@ import { useOverview } from './overview-context'
 import {
   matchesQuery,
   matchesStatus,
-  patients,
   periodLabel,
   periods,
-  snapshots,
   statusColor,
   statusFilters,
   type Period,
@@ -34,12 +32,12 @@ import {
 } from './data'
 
 import { HeartIcon, MedicalIcon, UsersIcon } from './icons'
-import { useAuthStore } from '@/stores/auth-store'
 import { useOverviewDashboard } from '@/hooks/use-overview'
 import { useAdminScope } from '@/hooks/use-administration'
 import { OrganizationChoice } from './organization-choice'
 import { Building2 } from 'lucide-react'
 import { useOrganizations } from '@/hooks/use-organizations'
+import { dateFormatter, numberFormatter, translate as t, useAppTranslation } from '@/i18n'
 import { OverviewLoading } from './overview-loading'
 
 const panelStyle: CSSProperties = {
@@ -54,23 +52,19 @@ const sparkColor = {
 }
 
 function getPeriodDateRange(period: Period) {
-  // Supports period values such as 7d, 30d, 90d.
-  const parsedDays = Number(String(period).match(/\d+/)?.[0])
-  const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 30
-
   const end = today(getLocalTimeZone())
-
-  return {
-    start: end.subtract({ days: days - 1 }),
-    end,
-  }
+  const start =
+    period === '12m'
+      ? end.subtract({ months: 12 }).add({ days: 1 })
+      : end.subtract({ days: period === '90d' ? 89 : 29 })
+  return { start, end }
 }
 
 function SectionHeading({ description, title }: { description: string; title: string }) {
   return (
     <div className="mb-3">
-      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-      <p className="text-sm text-muted">{description}</p>
+      <h2 className="text-base font-semibold tracking-tight">{t(title)}</h2>
+      <p className="text-sm text-muted">{t(description)}</p>
     </div>
   )
 }
@@ -92,87 +86,25 @@ function StatusChip({
 }) {
   return (
     <Chip color={color} size="sm" variant="soft">
-      <Chip.Label>{children}</Chip.Label>
+      <Chip.Label>{t(children)}</Chip.Label>
     </Chip>
   )
 }
 
-function normalizeLabel(label: string) {
-  return label.toLowerCase().replace(/[^a-z0-9]/g, '')
-}
+const flatTrend = Array<number>(8).fill(0)
+const serviceLabels = ['RPM setup', 'Education', 'Monitoring', 'Care mgmt', 'CCM']
+const rangeLabel = dateFormatter({ month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-type RpmMetricKey = 'activeRpmPatients' | 'enrolledThisMonth' | 'readingsCapturePct'
-
-function getRpmMetricKey(label: string, index: number): RpmMetricKey | undefined {
-  const normalized = normalizeLabel(label)
-
-  if (normalized.includes('enroll')) {
-    return 'enrolledThisMonth'
-  }
-
-  if (
-    normalized.includes('reading') ||
-    normalized.includes('capture') ||
-    normalized.includes('compliance')
-  ) {
-    return 'readingsCapturePct'
-  }
-
-  if (normalized.includes('active') || normalized.includes('patient')) {
-    return 'activeRpmPatients'
-  }
-
-  // Fallback for the existing three-card RPM layout.
-  return ['activeRpmPatients', 'enrolledThisMonth', 'readingsCapturePct'][index] as
-    RpmMetricKey | undefined
-}
-
-type CareMetricKey = 'criticalAlerts' | 'carePlanAdherence' | 'patientsAtRisk' | 'overdueFollowUps'
-
-function getCareMetricKey(label: string): CareMetricKey | undefined {
-  const normalized = normalizeLabel(label)
-
-  if (normalized.includes('critical') && normalized.includes('alert')) {
-    return 'criticalAlerts'
-  }
-
-  if (normalized.includes('careplan') || normalized.includes('adherence')) {
-    return 'carePlanAdherence'
-  }
-
-  if (normalized.includes('overdue') || normalized.includes('followup')) {
-    return 'overdueFollowUps'
-  }
-
-  if (normalized.includes('risk')) {
-    return 'patientsAtRisk'
-  }
-
-  return undefined
-}
-
-type ServiceKey = 'rpmSetup' | 'education' | 'monitoring' | 'ccm'
-
-function getServiceKey(label: string, index: number): ServiceKey {
-  const normalized = normalizeLabel(label)
-
-  if (normalized.includes('setup')) {
-    return 'rpmSetup'
-  }
-
-  if (normalized.includes('education')) {
-    return 'education'
-  }
-
-  if (normalized.includes('monitor')) {
-    return 'monitoring'
-  }
-
-  if (normalized.includes('ccm')) {
-    return 'ccm'
-  }
-
-  return ['rpmSetup', 'education', 'monitoring', 'ccm'][index] as ServiceKey
+function reviewDates(range: DateValueRange, period: Period) {
+  const start = toCalendarDate(range.start)
+  const end = toCalendarDate(range.end)
+  const days =
+    start.compare(end) < 0 ? start.calendar.toJulianDay(end) - start.calendar.toJulianDay(start) : 0
+  const points = Math.min(days + 1, period === '90d' ? 3 : period === '12m' ? 4 : 5)
+  return Array.from({ length: points }, (_, index) => {
+    const day = points === 1 ? 0 : Math.round((index * days) / (points - 1))
+    return rangeLabel.format(start.add({ days: day }).toDate('UTC'))
+  })
 }
 
 type DateValueRange = {
@@ -180,23 +112,18 @@ type DateValueRange = {
   end: DateValue
 }
 
+const readingDate = dateFormatter({ month: 'short', day: 'numeric', year: 'numeric' })
+const overviewNumber = numberFormatter()
+const approximate = (value?: boolean) => (value ? ` · ${t('Approximate')}` : '')
+
 function formatReadingDate(value?: string | null) {
-  if (!value) return 'No recent reading'
-
+  if (!value) return t('No recent reading')
   const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) {
-    return 'Unknown date'
-  }
-
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return Number.isNaN(date.getTime()) ? t('Unknown date') : readingDate.format(date)
 }
 
 export function OverviewPage() {
+  useAppTranslation()
   const { query, setStatusFilter, statusFilter } = useOverview()
 
   const [period, setPeriod] = useState<Period>('30d')
@@ -206,16 +133,12 @@ export function OverviewPage() {
 
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('')
 
-  const { auth } = useAuthStore()
-
   const scope = useAdminScope()
   const organizations = useOrganizations(scope.isSuperAdmin)
 
-  const authOrganizationId = auth?.user?.organisation?.id ?? auth?.user?.organization?.id ?? null
-
-  const organizationId: any = scope.isSuperAdmin
+  const organizationId = scope.isSuperAdmin
     ? selectedOrganizationId || organizations.data?.[0]?.id || null
-    : authOrganizationId
+    : scope.orgId || null
 
   const handlePeriodChange = (nextPeriod: Period) => {
     setPeriod(nextPeriod)
@@ -233,206 +156,123 @@ export function OverviewPage() {
   const from = dateRange.start.toString()
   const to = dateRange.end.toString()
 
-  const {
-    data: dashboardData,
-    isLoading,
-    isFetching,
-    isError,
-  } = useOverviewDashboard(organizationId, from, to)
+  const { data: dashboard, isLoading, isError } = useOverviewDashboard(organizationId, from, to)
   const isOrganizationLoading = scope.isSuperAdmin && organizations.isLoading
+  const hasNoOrganizations = scope.isSuperAdmin && organizations.data?.length === 0
+  const isDashboardLoading = isOrganizationLoading || isLoading
 
-  const hasNoOrganizations =
-    scope.isSuperAdmin &&
-    !organizations.isLoading &&
-    organizations.data !== undefined &&
-    organizations.data.length === 0
+  const kpis = dashboard?.kpis
+  const capture = kpis?.readingsCapturePct
+  const alerts = kpis?.criticalAlerts
+  const adherence = kpis?.carePlanAdherence
+  const risk = kpis?.patientsAtRisk
+  const overdue = kpis?.overdueFollowUps
+  const onPlan = adherence?.available ? adherence.onPlan : undefined
+  const patientsOnPlanTotal = adherence?.available ? adherence.total : undefined
+  const adherencePct = adherence?.available ? (adherence.pct ?? 0) : 0
+  const overdueCount = overdue?.available ? (overdue.openOverdue ?? 0) : 0
+  const totalOpen = overdue?.available ? overdue.totalOpen : undefined
 
-  const isDashboardLoading =
-    isOrganizationLoading || isLoading || isFetching || (!organizationId && !hasNoOrganizations)
+  const number = (value: number | null | undefined) => overviewNumber.format(value ?? 0)
+  const percent = (value: number | null | undefined) => `${number(value)}%`
 
-  const snapshot = snapshots[period]
+  const rpm = [
+    {
+      label: 'Active RPM patients',
+      value: number(kpis?.activeRpmPatients?.count),
+      detail: t('{{count}} enrolled this month', { count: kpis?.enrolledThisMonth?.count ?? 0 }),
+      tone: 'foreground',
+      Icon: UsersIcon,
+    },
+    {
+      label: 'Readings captured',
+      value: percent(capture?.pct),
+      detail:
+        t('{{actual}} of {{expected}} expected reading-days', {
+          actual: number(capture?.actualDays),
+          expected: number(capture?.expectedDays),
+        }) + approximate(capture?.approximate),
+      tone: 'accent',
+      Icon: HeartIcon,
+    },
+    {
+      label: 'Critical alerts',
+      value: number(alerts?.available === false ? 0 : alerts?.count),
+      detail: 'BP and SpO2 out of range',
+      tone: 'danger',
+      Icon: MedicalIcon,
+    },
+  ] as const
 
-  const dashboard: any = !isError && !isLoading ? dashboardData : undefined
+  const care = [
+    {
+      label: 'Care plan adherence',
+      value: percent(adherencePct),
+      detail:
+        (adherencePct > 0 || onPlan) && (onPlan == null || patientsOnPlanTotal == null)
+          ? 'Patient counts unavailable'
+          : t('{{current}} of {{total}} patients on plan', {
+              current: number(onPlan),
+              total: number(patientsOnPlanTotal),
+            }),
+      progress: adherencePct,
+      progressColor: 'success',
+      comingSoon: adherence?.available === false,
+    },
+    {
+      label: 'Patients at risk',
+      value: number(risk?.count),
+      detail:
+        t('{{rising}} rising BP · {{adherence}} low adherence', {
+          rising: number(risk?.reasons?.risingBp),
+          adherence: number(risk?.reasons?.lowAdherence),
+        }) + approximate(risk?.approximate),
+      progress: 0,
+      progressColor: 'warning',
+      comingSoon: false,
+    },
+    {
+      label: 'Overdue follow-ups',
+      value: number(overdueCount),
+      detail:
+        overdueCount > 0 && totalOpen == null
+          ? t('{{overdue}} open tasks overdue', { overdue: number(overdueCount) })
+          : t('{{overdue}} of {{total}} open tasks overdue', {
+              overdue: number(overdueCount),
+              total: number(totalOpen),
+            }),
+      progress: totalOpen ? (overdueCount / totalOpen) * 100 : 0,
+      progressColor: 'danger',
+      comingSoon: overdue?.available === false,
+    },
+  ] as const
+  const careMetricsComingSoon = alerts?.available === false || care.some((item) => item.comingSoon)
 
-  // -------------------------------------------------------
-  // RPM SUMMARY
-  // -------------------------------------------------------
-
-  const rpm = snapshot.rpm.map((item, index) => {
-    if (!dashboard) return item
-
-    const metricKey = getRpmMetricKey(item.label, index)
-
-    switch (metricKey) {
-      case 'activeRpmPatients': {
-        return {
-          ...item,
-          value: String(dashboard.kpis.activeRpmPatients.count),
-        }
-      }
-
-      case 'enrolledThisMonth': {
-        return {
-          ...item,
-          value: String(dashboard.kpis.enrolledThisMonth.count),
-        }
-      }
-
-      case 'readingsCapturePct': {
-        const metric = dashboard.kpis.readingsCapturePct
-
-        return {
-          ...item,
-          value: `${metric.pct}%`,
-          detail: `${metric.actualDays} of ${metric.expectedDays} expected reading-days${
-            metric.approximate ? ' · Approximate' : ''
-          }`,
-        }
-      }
-
-      default:
-        return item
-    }
-  })
-
-  // -------------------------------------------------------
-  // CARE MANAGEMENT SUMMARY
-  // -------------------------------------------------------
-
-  const care = snapshot.care.map((item) => {
-    if (!dashboard) return item
-
-    const metricKey = getCareMetricKey(item.label)
-
-    switch (metricKey) {
-      case 'criticalAlerts': {
-        const metric = dashboard.kpis.criticalAlerts
-
-        if (!metric.available) {
-          return { ...item, comingSoon: true }
-        }
-
-        return {
-          ...item,
-          comingSoon: false,
-          value: String(metric.count ?? item.value),
-        }
-      }
-
-      case 'carePlanAdherence': {
-        const metric = dashboard.kpis.carePlanAdherence
-
-        if (!metric.available) {
-          return { ...item, comingSoon: true }
-        }
-
-        return {
-          ...item,
-          comingSoon: false,
-          value: metric.pct != null ? `${metric.pct}%` : item.value,
-          detail:
-            metric.onPlan != null && metric.total != null
-              ? `${metric.onPlan} of ${metric.total} patients on plan`
-              : item.detail,
-        }
-      }
-
-      case 'patientsAtRisk': {
-        const metric = dashboard.kpis.patientsAtRisk
-
-        return {
-          ...item,
-          comingSoon: false,
-          value: String(metric.count),
-          detail: `${metric.reasons.risingBp} rising BP · ${metric.reasons.lowAdherence} low adherence${
-            metric.approximate ? ' · Approximate' : ''
-          }`,
-        }
-      }
-
-      case 'overdueFollowUps': {
-        const metric = dashboard.kpis.overdueFollowUps
-
-        if (!metric.available) {
-          return { ...item, comingSoon: true }
-        }
-
-        return {
-          ...item,
-          comingSoon: false,
-          value: metric.openOverdue != null ? String(metric.openOverdue) : item.value,
-          detail:
-            metric.openOverdue != null && metric.totalOpen != null
-              ? `${metric.openOverdue} of ${metric.totalOpen} open tasks overdue`
-              : item.detail,
-        }
-      }
-
-      default:
-        return { ...item, comingSoon: false }
-    }
-  })
-
-  // These are unavailable metrics within the care management section.
-  const careMetricsComingSoon = Boolean(
-    dashboard &&
-    (dashboard.kpis.criticalAlerts.available === false ||
-      dashboard.kpis.carePlanAdherence.available === false ||
-      dashboard.kpis.overdueFollowUps.available === false),
-  )
-
-  // -------------------------------------------------------
-  // COMPLETED SERVICES
-  // -------------------------------------------------------
-
-  const services = dashboard
-    ? {
-        ...snapshot.services,
-
-        completed: snapshot.services.labels.map((label, index) => {
-          const serviceKey = getServiceKey(label, index)
-
-          return dashboard.completedServices[serviceKey].completed ?? 0
-        }),
-
-        // Preserve null instead of inserting mock scheduled values.
-        scheduled: snapshot.services.labels.map((label, index) => {
-          const serviceKey = getServiceKey(label, index)
-
-          return dashboard.completedServices[serviceKey].scheduled
-        }),
-      }
-    : snapshot.services
-  // Keep all original chart labels, trend data, and sparklines.
-  const viewSnapshot = {
-    ...snapshot,
-    rpm,
-    care,
-    services,
-  }
-
-  // -------------------------------------------------------
-  // TIME TO REVIEW
-  // -------------------------------------------------------
+  const services = dashboard?.completedServices
+  const serviceMetrics = [
+    services?.rpmSetup,
+    services?.education,
+    services?.monitoring,
+    undefined,
+    services?.ccm,
+  ]
+  const completed = serviceMetrics.map((service) => service?.completed ?? 0)
+  const scheduled = serviceMetrics.map((service) => service?.scheduled ?? 0)
 
   const timeToReviewComingSoon = dashboard?.timeToReview?.available === false
+  const reviewLabels = reviewDates(dateRange, period)
+  const reviewValues = Array<number>(Math.max(2, reviewLabels.length)).fill(0)
 
-  // When unavailable, preserve the complete mock chart data.
-  const compliance = snapshot.compliance
-
-  // -------------------------------------------------------
-  // PATIENT SUMMARY
-  // -------------------------------------------------------
-
-  const apiPatients: any = dashboard?.patients?.rows?.map((patient: any) => {
-    const latestReading: any = patient.latestReading
+  const patientList = (dashboard?.patients?.rows ?? []).map((patient) => {
+    const latestReading = patient.latestReading
 
     const firstName = patient.firstName ?? ''
     const lastName = patient.lastName ?? ''
 
-    const fullName = `${firstName} ${lastName}`.trim() || 'Unknown patient'
+    const fullName = `${firstName} ${lastName}`.trim() || t('Unknown patient')
 
     return {
+      id: patient.patientId,
       name: fullName,
 
       initial: patient.initials || `${firstName.charAt(0)}${lastName.charAt(0)}` || '?',
@@ -449,15 +289,12 @@ export function OverviewPage() {
 
       when: formatReadingDate(latestReading?.recordedAt ?? latestReading?.receivedAt),
 
-      status: patient.status as (typeof patients)[number]['status'],
+      status: patient.status,
     }
   })
 
-  // API patients when available; otherwise keep existing mock patients.
-  const patientList = apiPatients ?? patients
-
-  const visiblePatients: any = patientList.filter(
-    (patient: any) =>
+  const visiblePatients = patientList.filter(
+    (patient) =>
       matchesStatus(statusFilter, patient.status) &&
       matchesQuery(query, [
         patient.name,
@@ -473,9 +310,11 @@ export function OverviewPage() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Remote Patient Monitoring</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('Remote Patient Monitoring')}
+          </h1>
           <p className="mt-1 text-sm text-muted">
-            Enrollment, device readings, and care follow-through.
+            {t('Enrollment, device readings, and care follow-through.')}
           </p>
         </div>
         <div className="flex  flex-row items-center gap-3">
@@ -493,7 +332,7 @@ export function OverviewPage() {
           )}
 
           <DateRangePicker
-            aria-label="Dashboard date range"
+            aria-label={t('Dashboard date range')}
             value={dateRange}
             onChange={handleDateRangeChange}
             maxValue={today(getLocalTimeZone())}
@@ -520,7 +359,7 @@ export function OverviewPage() {
             </DateField.Group>
 
             <DateRangePicker.Popover className="p-3">
-              <RangeCalendar aria-label="Choose dashboard date range">
+              <RangeCalendar aria-label={t('Choose dashboard date range')}>
                 <RangeCalendar.Header>
                   <RangeCalendar.YearPickerTrigger>
                     <RangeCalendar.YearPickerTriggerHeading />
@@ -559,16 +398,22 @@ export function OverviewPage() {
           >
             {periods.map((item) => (
               <ToggleButton key={item} id={item}>
-                {periodLabel[item]}
+                {t(periodLabel[item])}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
         </div>
       </div>
 
-      {hasNoOrganizations ? (
-        <EmptyState className="py-16 text-center">No organizations available.</EmptyState>
-      ) : isDashboardLoading ? (
+      {hasNoOrganizations && (
+        <EmptyState className="py-4 text-center">{t('No organizations available.')}</EmptyState>
+      )}
+      {(isError || organizations.isError) && (
+        <p role="alert" className="text-sm text-danger">
+          {t('Unable to load records.')}
+        </p>
+      )}
+      {isDashboardLoading ? (
         <OverviewLoading />
       ) : (
         <>
@@ -583,43 +428,37 @@ export function OverviewPage() {
             />
 
             <div className="grid gap-4 lg:grid-cols-3">
-              {viewSnapshot.rpm.map((item, index) => {
-                const icons = [UsersIcon, HeartIcon, MedicalIcon]
+              {rpm.map(({ label, value, detail, tone, Icon }) => (
+                <Card
+                  key={label}
+                  className="border border-separator bg-surface"
+                  style={{ ...panelStyle, padding: 20 }}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm text-muted">
+                      <MetricIcon>
+                        <Icon size={15} />
+                      </MetricIcon>
 
-                const Icon = icons[index] ?? UsersIcon
-
-                return (
-                  <Card
-                    key={item.label}
-                    className="border border-separator bg-surface"
-                    style={{ ...panelStyle, padding: 20 }}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 text-sm text-muted">
-                        <MetricIcon>
-                          <Icon size={15} />
-                        </MetricIcon>
-
-                        {item.label}
-                      </div>
-
-                      {item.trend ? (
-                        <StatusChip color={item.trend.color}>{item.trend.label}</StatusChip>
-                      ) : null}
+                      {t(label)}
                     </div>
 
-                    <div className="mt-4 flex items-end justify-between gap-4">
-                      <div>
-                        <p className="text-3xl font-semibold tracking-tight">{item.value}</p>
+                    <span title={t('Trend data unavailable')}>
+                      <StatusChip color="default">{percent(0)}</StatusChip>
+                    </span>
+                  </div>
 
-                        <p className="mt-1 text-sm text-muted">{item.detail}</p>
-                      </div>
+                  <div className="mt-4 flex items-end justify-between gap-4">
+                    <div>
+                      <p className="text-3xl font-semibold tracking-tight">{value}</p>
 
-                      <Sparkline color={sparkColor[item.tone]} values={item.spark} />
+                      <p className="mt-1 text-sm text-muted">{t(detail)}</p>
                     </div>
-                  </Card>
-                )
-              })}
+
+                    <Sparkline color={sparkColor[tone]} values={flatTrend} />
+                  </div>
+                </Card>
+              ))}
             </div>
           </section>
 
@@ -638,41 +477,37 @@ export function OverviewPage() {
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
-              {viewSnapshot.care.map((item) => (
+              {care.map((item) => (
                 <Card
                   key={item.label}
                   className="border border-separator bg-surface"
                   style={{ ...panelStyle, padding: 20 }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm text-muted">{item.label}</p>
+                    <p className="text-sm text-muted">{t(item.label)}</p>
 
-                    {'comingSoon' in item && item.comingSoon && (
-                      <StatusChip color="default">Coming soon</StatusChip>
-                    )}
+                    {item.comingSoon && <StatusChip color="default">Coming soon</StatusChip>}
                   </div>
 
                   <p className="mt-3 text-3xl font-semibold tracking-tight">{item.value}</p>
 
-                  {item.progress != null ? (
-                    <ProgressBar
-                      aria-label={item.label}
-                      className="mt-4"
-                      color={item.progressColor}
-                      value={item.progress}
+                  <ProgressBar
+                    aria-label={t(item.label)}
+                    className="mt-4"
+                    color={item.progressColor}
+                    value={Math.min(100, Math.max(0, item.progress))}
+                  >
+                    <ProgressBar.Track
+                      style={{
+                        borderRadius: 999,
+                        height: 6,
+                      }}
                     >
-                      <ProgressBar.Track
-                        style={{
-                          borderRadius: 999,
-                          height: 6,
-                        }}
-                      >
-                        <ProgressBar.Fill style={{ borderRadius: 999 }} />
-                      </ProgressBar.Track>
-                    </ProgressBar>
-                  ) : null}
+                      <ProgressBar.Fill style={{ borderRadius: 999 }} />
+                    </ProgressBar.Track>
+                  </ProgressBar>
 
-                  <p className="mt-3 text-sm text-muted">{item.detail}</p>
+                  <p className="mt-3 text-sm text-muted">{t(item.detail)}</p>
                 </Card>
               ))}
             </div>
@@ -689,9 +524,11 @@ export function OverviewPage() {
             >
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold">Completed services</h2>
+                  <h2 className="text-base font-semibold">{t('Completed services')}</h2>
 
-                  <p className="text-sm text-muted">Finished work against what was scheduled.</p>
+                  <p className="text-sm text-muted">
+                    {t('Finished work against what was scheduled.')}
+                  </p>
                 </div>
 
                 <ChartLegend
@@ -708,11 +545,7 @@ export function OverviewPage() {
                 />
               </div>
 
-              <ServiceBarChart
-                completed={viewSnapshot.services.completed}
-                labels={viewSnapshot.services.labels}
-                scheduled={viewSnapshot.services.scheduled}
-              />
+              <ServiceBarChart completed={completed} labels={serviceLabels} scheduled={scheduled} />
             </Card>
 
             <Card
@@ -721,10 +554,10 @@ export function OverviewPage() {
             >
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold">Time to review</h2>
+                  <h2 className="text-base font-semibold">{t('Time to review')}</h2>
 
                   <p className="text-sm text-muted">
-                    Hours from a device reading to clinician review.
+                    {t('Hours from a device reading to clinician review.')}
                   </p>
                 </div>
 
@@ -753,22 +586,22 @@ export function OverviewPage() {
               </div>
 
               <ComplianceChart
-                labels={compliance.labels}
+                labels={reviewLabels}
                 series={[
                   {
                     name: 'Typical',
                     color: 'var(--foreground)',
-                    values: compliance.onTime,
+                    values: reviewValues,
                   },
                   {
                     name: 'Delayed',
                     color: 'var(--accent)',
-                    values: compliance.late,
+                    values: reviewValues,
                   },
                   {
                     name: 'Escalated',
                     color: 'var(--danger)',
-                    values: compliance.missed,
+                    values: reviewValues,
                   },
                 ]}
               />
@@ -786,10 +619,10 @@ export function OverviewPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold">Patient summary</h2>
+                  <h2 className="text-base font-semibold">{t('Patient summary')}</h2>
 
                   <p className="text-sm text-muted">
-                    Latest device reading for patients in RPM and care management.
+                    {t('Latest device reading for patients in RPM and care management.')}
                   </p>
                 </div>
 
@@ -808,7 +641,7 @@ export function OverviewPage() {
                 >
                   {statusFilters.map((filter) => (
                     <ToggleButton key={filter} id={filter}>
-                      {filter === 'all' ? 'All' : filter}
+                      {t(filter === 'all' ? 'All' : filter)}
                     </ToggleButton>
                   ))}
                 </ToggleButtonGroup>
@@ -816,12 +649,12 @@ export function OverviewPage() {
 
               {visiblePatients.length === 0 ? (
                 <EmptyState className="py-10 text-center text-sm text-muted">
-                  No patients match the current search or status.
+                  {t('No patients match the current search or status.')}
                 </EmptyState>
               ) : (
                 <ul className="mt-4">
-                  {visiblePatients.map((patient: any, index: number) => (
-                    <li key={patient.name}>
+                  {visiblePatients.map((patient, index) => (
+                    <li key={patient.id}>
                       {index > 0 ? <Separator /> : null}
 
                       <div className="grid items-center gap-3 py-3 sm:grid-cols-[1.4fr_0.8fr_1fr_auto]">
@@ -834,20 +667,22 @@ export function OverviewPage() {
                             <p className="font-medium">{patient.name}</p>
 
                             <p className="text-sm text-muted">
-                              {patient.age != null ? `${patient.age} years` : 'Age unavailable'}
+                              {patient.age != null
+                                ? t('{{count}} years', { count: patient.age })
+                                : t('Age unavailable')}
                               {' · '}
-                              {patient.condition}
+                              {t(patient.condition)}
                             </p>
                           </div>
                         </div>
 
-                        <p className="text-sm text-muted">{patient.program}</p>
+                        <p className="text-sm text-muted">{t(patient.program)}</p>
 
                         <div>
-                          <p className="text-sm font-medium">{patient.reading}</p>
+                          <p className="text-sm font-medium">{t(patient.reading)}</p>
 
                           <p className="text-xs text-muted">
-                            {patient.device} · {patient.when}
+                            {t(patient.device)} · {t(patient.when)}
                           </p>
                         </div>
 

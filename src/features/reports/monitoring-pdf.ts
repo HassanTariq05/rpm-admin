@@ -260,11 +260,12 @@ export async function createMonitoringPdfDocument(title: string, logoBytes: Arra
 
   function addOverview(
     fields: readonly (readonly [string, string])[],
-    summary: readonly [readonly [string, string], readonly [string, string]],
+    summary: readonly [readonly [string, string], readonly [string, string]] | undefined,
     sections: { title: string; lines: NoteLine[] }[],
     tags?: { label: string; values: string[] },
+    heading?: string,
   ) {
-    let page = newPage('')
+    let page = newPage(heading ?? '')
     const fieldRows: (typeof fields)[] = []
     for (let index = 0; index < fields.length; index += 2) {
       fieldRows.push(fields.slice(index, index + 2))
@@ -274,7 +275,7 @@ export async function createMonitoringPdfDocument(title: string, logoBytes: Arra
       (row) =>
         24 + 16 * Math.max(...row.map(([, value]) => wrap(value, 13, false, fieldWidth).length)),
     )
-    const cardTop = 694
+    const cardTop = heading ? 643 : 694
     const fieldsHeight = rowHeights.reduce((sum, height) => sum + height, 10)
     const chipRows: { text: string; width: number }[][] = []
     const chipGap = 6
@@ -359,33 +360,35 @@ export async function createMonitoringPdfDocument(title: string, logoBytes: Arra
       y = cardTop - panelHeight - 12
     }
 
-    const [[leftLabel, leftValue], [rightLabel, rightValue]] = summary
-    const columnWidth = width / 2 - 20
-    const rightX = left + width / 2
-    const leftLines = wrap(leftValue, 11, false, columnWidth)
-    const rightLines = wrap(rightValue, 11, true, columnWidth)
+    if (summary) {
+      const [[leftLabel, leftValue], [rightLabel, rightValue]] = summary
+      const columnWidth = width / 2 - 20
+      const rightX = left + width / 2
+      const leftLines = wrap(leftValue, 11, false, columnWidth)
+      const rightLines = wrap(rightValue, 11, true, columnWidth)
 
-    function summaryHeading() {
-      page.drawLine({
-        start: { x: left, y: y + 14 },
-        end: { x: left + width, y: y + 14 },
-        color: border,
-      })
-      write(page, leftLabel, left, y - 7, 15, true)
-      write(page, rightLabel, rightX, y - 7, 15, true)
-      y -= 29
-    }
-
-    summaryHeading()
-    for (let row = 0; row < Math.max(leftLines.length, rightLines.length); row++) {
-      if (y < 66) {
-        page = newPage(title)
-        y = 634
-        summaryHeading()
+      function summaryHeading() {
+        page.drawLine({
+          start: { x: left, y: y + 14 },
+          end: { x: left + width, y: y + 14 },
+          color: border,
+        })
+        write(page, leftLabel, left, y - 7, 15, true)
+        write(page, rightLabel, rightX, y - 7, 15, true)
+        y -= 29
       }
-      if (leftLines[row]) drawLine(page, leftLines[row]!, left, y, 11, false, ink)
-      if (rightLines[row]) drawLine(page, rightLines[row]!, rightX, y, 11, true, ink)
-      y -= 16
+
+      summaryHeading()
+      for (let row = 0; row < Math.max(leftLines.length, rightLines.length); row++) {
+        if (y < 66) {
+          page = newPage(title)
+          y = 634
+          summaryHeading()
+        }
+        if (leftLines[row]) drawLine(page, leftLines[row]!, left, y, 11, false, ink)
+        if (rightLines[row]) drawLine(page, rightLines[row]!, rightX, y, 11, true, ink)
+        y -= 16
+      }
     }
     y -= 15
 
@@ -404,6 +407,10 @@ export async function createMonitoringPdfDocument(title: string, logoBytes: Arra
       }
       for (const line of section.lines) {
         const indent = Math.min(line.indent, 8) * 15 + (line.quote ? 13 : 0)
+        if (line.keepWithNext && y < 82) {
+          page = newPage(section.title)
+          y = 634
+        }
         for (const spans of noteLines(line, width - indent)) {
           if (y < 66) {
             page = newPage(section.title)

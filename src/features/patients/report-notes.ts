@@ -54,6 +54,7 @@ export interface NoteLine {
   spans: NoteSpan[]
   indent: number
   quote: boolean
+  keepWithNext?: boolean
 }
 
 const marks: Partial<Record<string, keyof Omit<NoteSpan, 'text'>>> = {

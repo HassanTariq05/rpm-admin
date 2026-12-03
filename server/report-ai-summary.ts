@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import {
+  assessmentAiInputSchema,
+  assessmentAiOutputSchema,
+  planAiInputSchema,
+  planAiOutputSchema,
   matchesReportInput,
   maxSummaryRequestBytes,
   reportAiInputSchema,
@@ -42,6 +46,22 @@ const instructions = [
   'Prepare the report to support physician review and approval. All AI-generated observations and interpretations must remain subject to verification and final approval by the licensed physician.',
 ].join(' ')
 
+const assessmentInstructions = [
+  'Draft two distinct sections of an RPM encounter for review by the treating clinician, in the requested language.',
+  'Write the Assessment as a clinical interpretation of the attached readings in the context of the clinician-selected ICD-10 codes. Cite the measurements or trends that support each observation and distinguish isolated readings from repeated patterns. Treat codes as supplied context, not as new diagnoses or proof that a condition is controlled or uncontrolled.',
+  'Report blood pressure as a systolic/diastolic pair with units. A supplied blood pressure band describes the whole reading. Never attribute that band to one component or use it to diagnose hypertension. For example, report 126/81 mmHg as a single reading, never as stage 1 systolic pressure.',
+  'Describe pulse values with their associated measurements. The input has relative day indices, not exact timestamps. Even readings on the same day are not known to be contemporaneous. Do not label separate pulses as a discrepancy, calculate a clinically meaningful difference, or infer device error. Keep internal day indices and point numbers out of the note.',
+  'Write the Treatment Plan as a short set of clinician-review considerations, one action per line with a brief rationale. Prioritize checking measurement technique, verifying isolated readings, and reviewing symptoms, baseline values, or medication history when relevant. Leave decisions about individualized treatment, testing, and follow-up timing to the clinician.',
+  'Use only the supplied codes and reading evidence. Do not invent symptoms, history, medications, device accuracy, dates, clinical targets, or patient characteristics. Do not propose exertional testing, prescribe medication or dose changes, or set escalation thresholds or urgency based on the readings alone.',
+  'Use concise plain text with complete sentences. Keep Assessment and Treatment Plan distinct. For sparse inputs, state the key limitation once and avoid repeating the readings and rationale in every action.',
+].join(' ')
+
+const planInstructions = [
+  'Draft a concise RPM follow-up plan for clinician review using only the supplied attached readings and clinician-selected ICD-10 codes. Use the requested language and provide one to three short plain-text items per field, without bullet markers, headings, or repeated content.',
+  'In plan, document what monitoring should continue and what follow-up decisions the clinician should review. In followUpInstructions, describe what information to collect and review at follow-up. In recommendedActions, suggest a few practical actions for the care team to verify measurements or clarify context. In patientInstructions, use plain language and give simple instructions for measurement technique, recording readings, or reporting symptoms to the care team.',
+  'Keep suggestions generic and proportionate to the available evidence. Do not invent history, symptoms, or completed decisions. For a single measurement, avoid implying a trend or a change in the diagnosis. Do not specify follow-up dates or intervals, medication changes or doses, exertion testing, clinical thresholds, or the urgency of care. Leave individualized decisions to the treating clinician.',
+].join(' ')
+
 const providerResponse = z.object({
   status: z.literal('completed'),
   output: z.array(
@@ -74,7 +94,10 @@ async function readInput(request: Request) {
       }
       body += decoder.decode(value, { stream: true })
     }
-    const result = reportAiInputSchema.safeParse(JSON.parse(body + decoder.decode()))
+    const result = assessmentAiInputSchema
+      .or(planAiInputSchema)
+      .or(reportAiInputSchema)
+      .safeParse(JSON.parse(body + decoder.decode()))
     return result.success ? result.data : null
   } catch {
     return null
@@ -94,6 +117,20 @@ export async function handleReportAiSummary(request: Request, config: SummaryCon
   const input = await readInput(request)
   if (!input) return json({ error: 'invalid_readings' }, 400)
 
+  const kind =
+    'kind' in input && (input.kind === 'assessment' || input.kind === 'plan')
+      ? input.kind
+      : 'summary'
+  const formats = {
+    assessment: {
+      name: 'rpm_assessment_draft',
+      schema: assessmentAiOutputSchema,
+      instructions: assessmentInstructions,
+    },
+    plan: { name: 'rpm_plan_draft', schema: planAiOutputSchema, instructions: planInstructions },
+    summary: { name: 'rpm_reading_summary', schema: reportAiOutputSchema, instructions },
+  } as const
+  const format = formats[kind]
   try {
     const authBase = (config.authBase || defaultAuthBase).replace(/\/+$/, '')
     const session = await fetch(`${authBase}/auth/me`, {
@@ -117,15 +154,18 @@ export async function handleReportAiSummary(request: Request, config: SummaryCon
       body: JSON.stringify({
         model: config.model?.trim() || 'gpt-5-mini',
         store: false,
-        instructions,
+        instructions: format.instructions,
         input: JSON.stringify(input),
         max_output_tokens: 4800,
         text: {
           format: {
             type: 'json_schema',
-            name: 'rpm_reading_summary',
+            name: format.name,
             strict: true,
-            schema: z.toJSONSchema(reportAiOutputSchema, { io: 'input', target: 'openapi-3.0' }),
+            schema: z.toJSONSchema(format.schema, {
+              io: 'input',
+              target: 'openapi-3.0',
+            }),
           },
         },
       }),
@@ -147,7 +187,12 @@ export async function handleReportAiSummary(request: Request, config: SummaryCon
       .filter(({ type }) => type === 'output_text')
       .map(({ text }) => text ?? '')
       .join('')
-    const output = reportAiOutputSchema.safeParse(JSON.parse(outputText))
+    const parsed: unknown = JSON.parse(outputText)
+    if (kind !== 'summary') {
+      const output = format.schema.safeParse(parsed)
+      return output.success ? json(output.data) : json({ error: 'summary_unavailable' }, 502)
+    }
+    const output = reportAiOutputSchema.safeParse(parsed)
     if (!output.success || !matchesReportInput(output.data, input)) {
       return json({ error: 'summary_unavailable' }, 502)
     }

@@ -112,12 +112,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const pathname = location.pathname as AppPath
   const roleDetail = pathname.startsWith('/manage-roles/')
-  const pageTitle = roleDetail ? 'Role details' : (pageTitles[pathname] ?? 'Workspace')
-  const parentPath = pathname.startsWith('/reports/')
-    ? '/reports'
+  const encounters = /^\/patients\/[^/]+\/encounters\/?$/.test(pathname)
+  const pageTitle = encounters
+    ? 'RPM encounters'
     : roleDetail
-      ? '/manage-roles'
-      : null
+      ? 'Role details'
+      : (pageTitles[pathname] ?? 'Workspace')
+  const parentPath = encounters
+    ? '/patients'
+    : pathname.startsWith('/reports/')
+      ? '/reports'
+      : roleDetail
+        ? '/manage-roles'
+        : null
 
   const { auth } = useAuthStore()
   const organizationName =

@@ -9,7 +9,8 @@ import {
 
 type Result =
   | { status: 'ready'; output: ReportAiOutput }
-  | { status: 'unavailable' | 'unconfigured' | 'credit_balance_exhausted'; output?: undefined }
+  | { status: 'unavailable'; httpStatus?: number; output?: undefined }
+  | { status: 'unconfigured' | 'credit_balance_exhausted'; output?: undefined }
 
 export function useReportAiSummary(input: ReportAiInput | undefined, key: string, token?: string) {
   const body = input && JSON.stringify(input)
@@ -32,6 +33,7 @@ export function useReportAiSummary(input: ReportAiInput | undefined, key: string
           body: payload,
           signal: controller.signal,
         })
+        if (!response.ok) value = { status: 'unavailable', httpStatus: response.status }
         if (response.status === 503) {
           value = { status: 'unconfigured' }
         } else if (response.status === 429) {

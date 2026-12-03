@@ -102,3 +102,72 @@ it('reports exhausted OpenAI credits without returning provider error details', 
   expect(response.status).toBe(429)
   expect(await response.json()).toEqual({ error: 'credit_balance_exhausted' })
 })
+
+it('generates distinct assessment and treatment drafts from readings and coded context', async () => {
+  const assessmentInput = { ...input, kind: 'assessment', diagnosisCodes: ['J44.9'] }
+  const draft = {
+    assessment: 'The single saturation reading is insufficient to establish a trend.',
+    treatmentPlan: 'Consider verifying the reading and reviewing subsequent measurements.',
+  }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ user: { id: 'test-user' } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        status: 'completed',
+        output: [{ content: [{ type: 'output_text', text: JSON.stringify(draft) }] }],
+      }),
+    )
+  vi.stubGlobal('fetch', fetch)
+  expect(
+    (
+      await handleReportAiSummary(request({ ...assessmentInput, patientName: 'Private Name' }), {
+        key: 'test-key',
+      })
+    ).status,
+  ).toBe(400)
+  expect(
+    (
+      await handleReportAiSummary(request({ ...assessmentInput, diagnosisCodes: ['Free text'] }), {
+        key: 'test-key',
+      })
+    ).status,
+  ).toBe(400)
+  const result = await handleReportAiSummary(request(assessmentInput), { key: 'test-key' })
+  expect(result.status).toBe(200)
+  expect(await result.json()).toEqual(draft)
+  const parameters = JSON.parse(fetch.mock.calls[1]?.[1].body)
+  expect(parameters.text.format.name).toBe('rpm_assessment_draft')
+  expect(JSON.parse(parameters.input)).toEqual(assessmentInput)
+  expect(parameters.instructions).toContain('band describes the whole reading')
+  expect(parameters.instructions).toContain('same day are not known to be contemporaneous')
+  expect(parameters.instructions).toContain('set escalation thresholds or urgency')
+})
+
+it('returns four short bullet lists for Plan and excludes scheduling fields from the format', async () => {
+  const planInput = { ...input, kind: 'plan', diagnosisCodes: ['J45.909'] }
+  const draft = {
+    plan: ['Review the next home readings.'],
+    followUpInstructions: ['Bring the recorded readings for review.'],
+    recommendedActions: ['Check the measurement technique.'],
+    patientInstructions: ['Keep a record of your readings.'],
+  }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ user: { id: 'test-user' } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        status: 'completed',
+        output: [{ content: [{ type: 'output_text', text: JSON.stringify(draft) }] }],
+      }),
+    )
+  vi.stubGlobal('fetch', fetch)
+  const result = await handleReportAiSummary(request(planInput), { key: 'test-key' })
+  expect(result.status).toBe(200)
+  expect(await result.json()).toEqual(draft)
+  const payload = JSON.parse(fetch.mock.calls[1]?.[1].body)
+  expect(payload.text.format.name).toBe('rpm_plan_draft')
+  expect(Object.keys(payload.text.format.schema.properties)).toEqual(Object.keys(draft))
+  expect(payload.text.format.schema.properties.plan.maxItems).toBe(3)
+  expect(payload.instructions).toContain('Do not specify follow-up dates or intervals')
+})

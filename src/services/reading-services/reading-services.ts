@@ -4,7 +4,7 @@ import { useApiClient } from '@/lib/axios'
 import { env } from '@/lib/env'
 
 const nullableText = z.string().nullish()
-const readingSchema = z
+export const deviceReadingSchema = z
   .object({
     id: z.union([z.string().min(1), z.number().finite()]).transform(String),
     source: z.string().min(1),
@@ -36,7 +36,7 @@ const readingSchema = z
   .passthrough()
 
 const readingsResponseSchema = z.object({
-  readings: z.array(readingSchema),
+  readings: z.array(deviceReadingSchema),
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
   total: z.number().int().nonnegative(),
@@ -45,7 +45,7 @@ const readingsResponseSchema = z.object({
     .optional(),
 })
 
-export type DeviceReading = z.infer<typeof readingSchema>
+export type DeviceReading = z.infer<typeof deviceReadingSchema>
 export type ReadingsResponse = z.infer<typeof readingsResponseSchema>
 export interface ReadingDateRange {
   from?: string

@@ -461,3 +461,14 @@ it.each([
   expect(screen.queryByRole('menuitem', { name: 'Enroll Patient' })).not.toBeInTheDocument()
   expect(!!screen.queryByRole('menuitem', { name: 'Delete' })).toBe(remove)
 })
+
+it('opens the patient encounters through the in-app navigation callback', async () => {
+  const onOpenEncounter = vi.fn()
+  render(<PatientsPage onOpenEncounter={onOpenEncounter} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Actions for Alex Rivera' }))
+  const action = await screen.findByRole('menuitem', { name: 'Encounter/RPM Notes' })
+  expect(action).not.toHaveAttribute('href')
+  await user.click(action)
+  expect(onOpenEncounter).toHaveBeenCalledWith(rosterPatient.id)
+})

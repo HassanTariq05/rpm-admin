@@ -82,3 +82,26 @@ export function matchesReportInput(output: ReportAiOutput, input: ReportAiInput)
     })
   )
 }
+
+export const assessmentDiagnosisCodeSchema = z
+  .string()
+  .regex(/^[A-Z][0-9][A-Z0-9](?:\.?[A-Z0-9]{1,4})?$/)
+export const assessmentAiInputSchema = reportAiInputSchema.extend({
+  kind: z.literal('assessment'),
+  diagnosisCodes: z.array(assessmentDiagnosisCodeSchema).min(1).max(30),
+})
+export const assessmentAiOutputSchema = z.strictObject({
+  assessment: z.string().trim().min(1).max(5000),
+  treatmentPlan: z.string().trim().min(1).max(5000),
+})
+export type AssessmentAiOutput = z.infer<typeof assessmentAiOutputSchema>
+
+export const planAiInputSchema = assessmentAiInputSchema.extend({ kind: z.literal('plan') })
+const planBullets = z.array(z.string().trim().min(1).max(220)).min(1).max(3)
+export const planAiOutputSchema = z.strictObject({
+  plan: planBullets,
+  followUpInstructions: planBullets,
+  recommendedActions: planBullets,
+  patientInstructions: planBullets,
+})
+export type PlanAiOutput = z.infer<typeof planAiOutputSchema>

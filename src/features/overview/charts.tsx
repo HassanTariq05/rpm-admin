@@ -1,3 +1,7 @@
+import { numberFormatter, translate as t } from '@/i18n'
+
+const tickNumber = numberFormatter()
+
 type BarChartProps = {
   completed: number[]
   scheduled: (number | null)[]
@@ -92,7 +96,7 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
       <div className="flex gap-3">
         <div className="flex h-44 flex-col justify-between py-1 text-[11px] text-muted">
           {[...ticks].reverse().map((tick) => (
-            <span key={tick}>{tick}</span>
+            <span key={tick}>{tickNumber.format(tick)}</span>
           ))}
         </div>
 
@@ -115,7 +119,10 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
                   style={{
                     height: `${(completedValue / max) * 100}%`,
                   }}
-                  title={`${label} completed ${completedValue}`}
+                  title={t('{{label}} completed: {{count}}', {
+                    label: t(label),
+                    count: tickNumber.format(completedValue),
+                  })}
                 />
 
                 {scheduledValue !== null && scheduledValue !== undefined ? (
@@ -124,7 +131,10 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
                     style={{
                       height: `${(scheduledValue / max) * 100}%`,
                     }}
-                    title={`${label} scheduled ${scheduledValue}`}
+                    title={t('{{label}} scheduled: {{count}}', {
+                      label: t(label),
+                      count: tickNumber.format(scheduledValue),
+                    })}
                   />
                 ) : null}
               </div>
@@ -135,7 +145,7 @@ export function ServiceBarChart({ completed, labels, scheduled }: BarChartProps)
 
       <div className="mt-2 grid gap-3 pl-8 text-center text-[11px] text-muted" style={columns}>
         {labels.map((label) => (
-          <span key={label}>{label}</span>
+          <span key={label}>{t(label)}</span>
         ))}
       </div>
     </div>
@@ -155,7 +165,7 @@ export function ComplianceChart({ labels, series }: LineChartProps) {
   return (
     <div>
       <svg
-        aria-label="Reading compliance"
+        aria-label={t('Reading compliance')}
         className="h-44 w-full"
         role="img"
         viewBox={`0 0 ${width} ${height}`}
@@ -194,7 +204,7 @@ export function ComplianceChart({ labels, series }: LineChartProps) {
         style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}
       >
         {labels.map((label) => (
-          <span key={label}>{label}</span>
+          <span key={label}>{t(label)}</span>
         ))}
       </div>
     </div>
@@ -207,7 +217,7 @@ export function ChartLegend({ items }: { items: Array<{ color: string; label: st
       {items.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
-          {item.label}
+          {t(item.label)}
         </span>
       ))}
     </div>

@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAuthStore, type AuthUser } from '@/stores/auth-store'
 import { PERMISSIONS } from '@/types/permissions'
@@ -25,8 +25,22 @@ vi.mock('@/features/devices/pages/devices-page', () => ({
 }))
 
 vi.mock('@/features/patients/pages/patients-page', () => ({
-  PatientsPage: ({ linkedPatientId }: { linkedPatientId?: string }) => (
-    <h1>Patients test {linkedPatientId}</h1>
+  PatientsPage: ({
+    linkedPatientId,
+    onOpenEncounter,
+  }: {
+    linkedPatientId?: string
+    onOpenEncounter: (id: string) => void
+  }) => (
+    <>
+      <h1>Patients test {linkedPatientId}</h1>
+      <button onClick={() => onOpenEncounter('patient-1')}>Open encounters</button>
+    </>
+  ),
+}))
+vi.mock('@/features/patients/encounters/patient-encounters-page', () => ({
+  PatientEncountersPage: ({ patientId }: { patientId: string }) => (
+    <h1>Encounters test {patientId}</h1>
   ),
 }))
 vi.mock('@/features/device-readings', () => ({
@@ -185,4 +199,22 @@ it('requires Billing Read and a valid scope to navigate directly to Billing', as
     await router.navigate({ to: '/billing' })
   })
   expect(await screen.findByRole('heading', { name: 'Billing test' })).toBeInTheDocument()
+})
+
+it('navigates from Patients to a patient encounter inside the app router', async () => {
+  const auth = useAuthStore.getState().auth
+  auth.setAccessToken('synthetic-test-token')
+  auth.setUser({
+    id: 'viewer',
+    name: 'Test viewer',
+    email: 'viewer@example.test',
+    permissions: [PERMISSIONS.READ_PATIENT],
+    role: { id: 'role-1', name: 'Administrator' },
+  })
+  const history = createMemoryHistory({ initialEntries: ['/patients'] })
+  const router = createRouter({ routeTree: appRouter.routeTree, history })
+  render(<RouterProvider router={router} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Open encounters' }))
+  expect(await screen.findByRole('heading', { name: 'Encounters test patient-1' })).toBeVisible()
+  expect(history.location.pathname).toBe('/patients/patient-1/encounters')
 })

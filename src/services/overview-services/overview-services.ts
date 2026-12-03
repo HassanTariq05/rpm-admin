@@ -15,7 +15,9 @@ export interface DashboardPatient {
     readingType: string
     deviceId: string
     deviceModel: string
+    deviceLabel?: string
     recordedAt: string
+    receivedAt?: string
     displayValue: string
   } | null
   status: string
@@ -35,24 +37,24 @@ export interface RpmDashboard {
       actualDays: number
       expectedDays: number
       pct: number
+      approximate?: boolean
     }
     criticalAlerts: { available: boolean; count: number | null }
-    carePlanAdherence: { available: boolean; pct: number | null }
+    carePlanAdherence: { available: boolean; pct: number | null; onPlan?: number; total?: number }
     patientsAtRisk: {
       count: number
+      approximate?: boolean
       reasons: {
         risingBp: number
         lowAdherence: number
       }
     }
-    overdueFollowUps: { available: boolean; openOverdue: number | null }
+    overdueFollowUps: { available: boolean; openOverdue: number | null; totalOpen?: number }
   }
-  completedServices: {
-    rpmSetup: { completed: number }
-    education: { completed: number }
-    monitoring: { completed: number }
-    ccm: { completed: number }
-  }
+  completedServices: Record<
+    'rpmSetup' | 'education' | 'monitoring' | 'ccm',
+    { completed: number; scheduled?: number | null }
+  >
   timeToReview: { available: boolean }
   patients: {
     page: number
