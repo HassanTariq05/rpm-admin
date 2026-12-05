@@ -2265,5 +2265,11 @@
   "A saved draft already exists or has changed. Review the latest version.": "Ya existe un borrador guardado o este ha cambiado. Revise la última versión.",
   "The saved email draft is unavailable. Reload it and try again.": "El borrador guardado no está disponible. Vuelva a cargarlo e inténtelo de nuevo.",
   "The saved draft changed. Review the latest version before sending.": "El borrador guardado cambió. Revise la última versión antes de enviarlo.",
-  "The email was submitted, but its sent status could not be saved. Retry to complete the update.": "El correo se envió para su entrega, pero no se pudo guardar su estado. Inténtelo de nuevo para completar la actualización."
+  "The email was submitted, but its sent status could not be saved. Retry to complete the update.": "El correo se envió para su entrega, pero no se pudo guardar su estado. Inténtelo de nuevo para completar la actualización.",
+  "Choose ICD-10 codes": "Elija códigos CIE-10",
+  "Edit ICD-10 codes": "Editar códigos CIE-10",
+  "Saving ICD-10 codes…": "Guardando códigos CIE-10…",
+  "Unable to update ICD-10 codes.": "No se pudieron actualizar los códigos CIE-10.",
+  "See more": "Ver más",
+  "Could not load more ICD-10 codes.": "No se pudieron cargar más códigos CIE-10."
 }

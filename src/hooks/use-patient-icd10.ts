@@ -1,5 +1,11 @@
 import { isAxiosError } from 'axios'
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  skipToken,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   patientPermissions,
   requirePatientPermission,
@@ -35,6 +41,21 @@ export function useIcd10Catalog(filters: Icd10Filters) {
   return useQuery({
     queryKey: ['icd10-catalog', scope.userId, scope.orgId, filters],
     queryFn: scope.canRead ? ({ signal }) => service.listCodes(filters, signal) : skipToken,
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useIcd10CatalogPages(q: string) {
+  const service = usePatientIcd10Service()
+  const scope = useIcd10Scope()
+  return useInfiniteQuery({
+    queryKey: ['icd10-catalog-pages', scope.userId, scope.orgId, q],
+    queryFn: scope.canRead
+      ? ({ pageParam, signal }) => service.listCodes({ q, page: pageParam, pageSize: 10 }, signal)
+      : skipToken,
+    initialPageParam: 1,
+    getNextPageParam: ({ codes, page, pageSize, total }) =>
+      codes.length && page * pageSize < total ? page + 1 : undefined,
     staleTime: 5 * 60_000,
   })
 }

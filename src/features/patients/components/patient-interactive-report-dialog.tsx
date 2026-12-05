@@ -119,9 +119,8 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
   const { i18n } = useAppTranslation()
   useReadingsRealtime()
   const { user, orgId, isSuperAdmin } = useAdminScope()
-  const canLog =
-    billingPermissions(user).create &&
-    (isSuperAdmin || (!!orgId && record.organisationId === orgId))
+  const inOrganization = isSuperAdmin || (!!orgId && record.organisationId === orgId)
+  const canLog = billingPermissions(user).create && inOrganization
   const accessToken = useAuthStore((state) => state.auth.accessToken)
   const icd10 = usePatientIcd10(record.id)
   const noteHistory = useProviderNotes(record.id)
@@ -329,10 +328,8 @@ function PatientInteractiveReportContent({ record, onClose }: PatientInteractive
           <PatientDetailCard
             record={record}
             icd10={icd10}
-            showCpt={
-              billingPermissions(user).read &&
-              (isSuperAdmin || (!!orgId && record.organisationId === orgId))
-            }
+            canEditIcd10={patientPermissions(user).update && inOrganization}
+            showCpt={billingPermissions(user).read && inOrganization}
           />
           <PatientReportFilters
             devices={devices.data ?? []}

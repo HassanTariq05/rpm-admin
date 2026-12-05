@@ -2,6 +2,24 @@ import { Button } from '@heroui/react'
 import { Tags } from 'lucide-react'
 import type { usePatientIcd10 } from '@/hooks/use-patient-icd10'
 import { translate as t, useAppTranslation } from '@/i18n'
+import type { PatientIcd10 } from '@/services/patient-services/patient-icd10-services'
+
+export function PatientIcd10Pills({ codes }: { codes: PatientIcd10[] }) {
+  return (
+    <span className="flex min-w-0 flex-wrap gap-2 text-start">
+      {codes.map(({ code, description, category }) => (
+        <span
+          key={code}
+          className="max-w-full rounded-lg border border-border bg-surface px-2.5 py-1 text-xs wrap-anywhere"
+        >
+          <strong className="admin-icon-violet">{code}</strong>
+          {description && <span className="ms-2 text-foreground">{description}</span>}
+          {category && <span className="ms-2 text-muted">· {category}</span>}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 export function PatientIcd10Tags({ query }: { query: ReturnType<typeof usePatientIcd10> }) {
   useAppTranslation()
@@ -33,20 +51,7 @@ export function PatientIcd10Tags({ query }: { query: ReturnType<typeof usePatien
       {query.isSuccess && !query.data.length && (
         <p className="text-sm text-muted">{t('No ICD-10 codes assigned.')}</p>
       )}
-      {!!query.data?.length && (
-        <ul className="flex flex-wrap gap-2">
-          {query.data.map(({ code, description, category }) => (
-            <li
-              key={code}
-              className="max-w-full rounded-lg border border-border bg-surface px-2.5 py-1 text-xs wrap-anywhere"
-            >
-              <strong className="admin-icon-violet">{code}</strong>
-              {description && <span className="ms-2 text-foreground">{description}</span>}
-              {category && <span className="ms-2 text-muted">· {category}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {!!query.data?.length && <PatientIcd10Pills codes={query.data} />}
     </section>
   )
 }

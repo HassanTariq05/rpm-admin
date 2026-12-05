@@ -1,6 +1,7 @@
 import type { usePatientIcd10 } from '@/hooks/use-patient-icd10'
 import { ReportCptCodes } from './report-cpt-codes'
 import { PatientIcd10Tags } from './patient-icd10-tags'
+import { ReportIcd10Picker } from './report-icd10-picker'
 import type { ComponentType } from 'react'
 import { Activity, CalendarDays, Hash, Mail, Phone, User, Weight } from 'lucide-react'
 import type { PatientRecord } from '@/services/patient-services/patient-services'
@@ -56,10 +57,12 @@ function Field({
 export function PatientDetailCard({
   record,
   icd10,
+  canEditIcd10,
   showCpt,
 }: {
   record: PatientRecord
   showCpt: boolean
+  canEditIcd10: boolean
   icd10: ReturnType<typeof usePatientIcd10>
 }) {
   useAppTranslation()
@@ -140,7 +143,11 @@ export function PatientDetailCard({
       <div
         className={`mt-4 grid gap-4 border-t border-border pt-3 ${showCpt ? 'md:grid-cols-2' : ''}`}
       >
-        <PatientIcd10Tags query={icd10} />
+        {canEditIcd10 ? (
+          <ReportIcd10Picker key={record.id} patientId={record.id} query={icd10} />
+        ) : (
+          <PatientIcd10Tags query={icd10} />
+        )}
         {showCpt && (
           <ReportCptCodes
             key={record.id}

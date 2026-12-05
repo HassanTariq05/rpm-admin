@@ -2265,5 +2265,11 @@
   "A saved draft already exists or has changed. Review the latest version.": "A saved draft already exists or has changed. Review the latest version.",
   "The saved email draft is unavailable. Reload it and try again.": "The saved email draft is unavailable. Reload it and try again.",
   "The saved draft changed. Review the latest version before sending.": "The saved draft changed. Review the latest version before sending.",
-  "The email was submitted, but its sent status could not be saved. Retry to complete the update.": "The email was submitted, but its sent status could not be saved. Retry to complete the update."
+  "The email was submitted, but its sent status could not be saved. Retry to complete the update.": "The email was submitted, but its sent status could not be saved. Retry to complete the update.",
+  "Choose ICD-10 codes": "Choose ICD-10 codes",
+  "Edit ICD-10 codes": "Edit ICD-10 codes",
+  "Saving ICD-10 codes…": "Saving ICD-10 codes…",
+  "Unable to update ICD-10 codes.": "Unable to update ICD-10 codes.",
+  "See more": "See more",
+  "Could not load more ICD-10 codes.": "Could not load more ICD-10 codes."
 }

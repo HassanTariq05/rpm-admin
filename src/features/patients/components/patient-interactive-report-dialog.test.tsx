@@ -1,6 +1,6 @@
 import { cleanup, render as renderView, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { thermometerReading } from '@/features/device-readings/readings.fixtures'
@@ -12,6 +12,7 @@ const queries = vi.hoisted(() => ({
   notes: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() },
   billing: { createTime: vi.fn(), createCommunication: vi.fn() },
   providers: vi.fn(),
+  saveIcd10: vi.fn(),
   activity: vi.fn(),
   createPdf: vi.fn(),
   token: undefined as string | undefined,
@@ -22,6 +23,26 @@ vi.mock('@/hooks/use-patient-icd10', () => ({
   usePatientIcd10: () => ({
     data: [{ code: 'I10', description: 'Essential hypertension', category: 'Hypertension' }],
   }),
+  useSavePatientIcd10: () => ({ mutateAsync: queries.saveIcd10, isPending: false }),
+  useIcd10CatalogPages: () => {
+    const [expanded, setExpanded] = useState(false)
+    return {
+      data: {
+        pages: [
+          {
+            codes: [
+              { code: 'I10', description: 'Essential hypertension', category: 'Hypertension' },
+            ],
+          },
+          ...(expanded
+            ? [{ codes: [{ code: 'E11.9', description: 'Type 2 diabetes without complications' }] }]
+            : []),
+        ],
+      },
+      hasNextPage: !expanded,
+      fetchNextPage: () => setExpanded(true),
+    }
+  },
 }))
 vi.mock('@/hooks/useReadings', () => ({
   useReadingsByPatient: queries.patient,
@@ -97,6 +118,7 @@ beforeEach(() => {
   queries.notes.getAll.mockResolvedValue([])
   queries.providers.mockResolvedValue([])
   queries.activity.mockResolvedValue({ activities: [], page: 1, pageSize: 50, total: 0 })
+  queries.saveIcd10.mockResolvedValue(undefined)
   queries.permissions = ['patients.read', 'interactive_report.read']
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T12:00:00Z'))
@@ -123,6 +145,49 @@ afterEach(() => {
   vi.unstubAllGlobals()
   queries.token = undefined
   queries.organisationId = undefined
+})
+
+it('shows selected ICD-10 codes and links or unlinks codes from the report picker', async () => {
+  queries.organisationId = 'org-a'
+  queries.permissions.push('patients.update')
+  render(
+    <PatientInteractiveReportDialog
+      record={{ ...patient, organisationId: 'org-a' }}
+      onClose={vi.fn()}
+    />,
+  )
+  const user = userEvent.setup()
+  const trigger = screen.getByRole('button', { name: 'Edit ICD-10 codes' })
+  expect(trigger).toHaveTextContent('I10')
+  await user.click(trigger)
+  const list = await screen.findByRole('listbox', { name: 'ICD-10 catalog' })
+  const hypertension = within(list).getByRole('option', { name: /I10/ })
+  expect(hypertension).toHaveAttribute('aria-selected', 'true')
+  expect(within(list).queryByRole('option', { name: /E11\.9/ })).not.toBeInTheDocument()
+  const seeMore = screen.getByRole('button', { name: 'See more' })
+  expect(list.parentElement).toContainElement(seeMore)
+  await user.click(seeMore)
+  expect(hypertension).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByRole('button', { name: 'See more' })).not.toBeInTheDocument()
+  await user.click(within(list).getByRole('option', { name: /E11\.9/ }))
+  expect(queries.saveIcd10).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      patientId: patient.id,
+      changes: [
+        {
+          type: 'add',
+          code: { code: 'E11.9', description: 'Type 2 diabetes without complications' },
+        },
+      ],
+    }),
+  )
+  await user.click(hypertension)
+  expect(queries.saveIcd10).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      patientId: patient.id,
+      changes: [{ type: 'remove', code: 'I10' }],
+    }),
+  )
 })
 
 it('logs clinical time and communications from the shared note with the correct billing scope', async () => {
