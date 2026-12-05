@@ -318,6 +318,7 @@ export function FormModal({
   headerAction,
   cancelLabel = 'Cancel',
   preventDismiss = false,
+  dismissOnBackdrop = true,
 }: {
   title: string
   description?: string
@@ -334,6 +335,7 @@ export function FormModal({
   headerAction?: ReactNode
   cancelLabel?: string
   preventDismiss?: boolean
+  dismissOnBackdrop?: boolean
 }) {
   useAppTranslation()
   const canDismiss = !pending && !preventDismiss
@@ -344,7 +346,7 @@ export function FormModal({
       onOpenChange={(isOpen) => {
         if (!isOpen && canDismiss) onClose()
       }}
-      isDismissable={canDismiss}
+      isDismissable={canDismiss && dismissOnBackdrop}
       isKeyboardDismissDisabled={!canDismiss}
     >
       <Modal.Container

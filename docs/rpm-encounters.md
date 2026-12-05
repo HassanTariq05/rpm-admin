@@ -8,6 +8,14 @@ The frontend uses the supplied EMR OpenAPI contract for patient note lists, aggr
 
 The aggregate schema leaves the nested record shapes open. The UI reads recognized reading, time, diagnosis, follow-up, treatment-plan, and signature fields when present. The ICD-10 proxy is described as forwarding the existing patient-service catalog response, which the UI expects to include `codes` and `total`.
 
+## Signed encounter emails
+
+Use **After Visit Summary** or **Physician summary** in the signed note header, then select **Generate draft with AI**. Use **Preview email** and **Edit email** to review the draft, verify the recipient, and select **Send email**. The AVS starts with the subject **Visit summary from RPM** and the patient’s email when available. The physician letter uses **RPM Summary for PatientName - MRN** as its default subject. Both drafts include the patient name, MRN, encounter date, and the note provider’s sign-off when the provider name is available. Resend receives the formatted email and a plain-text version. Sending leaves the signed note intact.
+
+Each composer loads its saved draft from the EMR by patient, clinical note, and summary type. Select **Save draft** at any point, then **Update draft** after edits. A valid recipient, subject, and body are required for sending. **Send email** submits the saved version to Resend. Once Resend accepts it, the server marks the record `EMAIL_SENT`. The composer shows **Email Sent** in the header and displays the saved message as read-only.
+
+Set the server-only `OPENAI_API_KEY` and `RESEND_API_KEY` in `.env.local` for development or in the hosting environment. Restart Vite after changing local settings. The sender defaults to `RPM <onboarding@resend.dev>` for testing. Set `RPM_EMAIL_FROM` to a sender on your verified domain when you need delivery to other inboxes. Use synthetic notes for test delivery. The AI request includes saved SOAP text with known identifiers removed, and Resend receives the final edited message and recipient. Free text can still contain sensitive information. [Resend test recipients](https://resend.com/changelog/sending-test-emails)
+
 ## Backend integration gaps
 
 - Diagnosis, treatment-plan, and follow-up create endpoints lack request schemas. Diagnosis updates and deletes, treatment-plan updates, and follow-up updates are absent. Editable diagnoses, treatment, and follow-up data are saved as readable text in the Assessment and Plan SOAP sections. Existing structured records are displayed when their fields are available.

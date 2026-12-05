@@ -11,8 +11,10 @@ import {
   FileCheck,
   FilePenLine,
   FileText,
+  Mail,
   Plus,
   Save,
+  Stethoscope,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -57,6 +59,8 @@ import {
 } from './encounter-fields'
 import { EncounterObjective } from './encounter-objective'
 import { EncounterLoading } from './encounter-loading'
+import { EncounterEmailDialog } from './encounter-email-dialog'
+import { encounterEmailTitles } from './encounter-email-contract'
 import { EncounterPreview, StructuredNoteDetails } from './encounter-preview'
 import { EncounterTime } from './encounter-time'
 import { useEncounter, useEncounterList, useEncounterWrite, useEncounters } from './use-encounters'
@@ -371,7 +375,10 @@ function EncounterList({
 }
 
 function providerName(note: RpmNote, providers: ProviderOption[]) {
-  return providers.find(({ id }) => id === note.providerId)?.label ?? note.providerId ?? '—'
+  return (
+    note.providerName?.trim() ||
+    (providers.find(({ id }) => id === note.providerId)?.label ?? note.providerId ?? '—')
+  )
 }
 
 function NoteEditor({
@@ -388,7 +395,7 @@ function NoteEditor({
   const [drafts, setDrafts] = useState<Partial<Record<SoapSection, SectionDraft>>>({})
   const [feedback, setFeedback] = useState<{ error: boolean; message: string }>()
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState<'preview' | 'sign' | 'amend'>()
+  const [dialog, setDialog] = useState<'preview' | 'sign' | 'amend' | 'avs' | 'physician'>()
   const [reason, setReason] = useState('')
   const submitting = useRef(false)
   const locked = !canWrite || note.status === 'SIGNED' || note.status === 'COMPLETED'
@@ -488,6 +495,28 @@ function NoteEditor({
               <FileText size={15} />
               {t('Preview note')}
             </Button>
+            {canWrite && note.status === 'SIGNED' && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isDisabled={busy}
+                  onPress={() => setDialog('avs')}
+                >
+                  <Mail size={15} />
+                  {t(encounterEmailTitles.avs)}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isDisabled={busy}
+                  onPress={() => setDialog('physician')}
+                >
+                  <Stethoscope size={15} />
+                  {t(encounterEmailTitles.physician)}
+                </Button>
+              </>
+            )}
             {!locked && (
               <Button
                 size="sm"
@@ -696,6 +725,26 @@ function NoteEditor({
           ))}
         </div>
       </div>
+      {canWrite && note.status === 'SIGNED' && (dialog === 'avs' || dialog === 'physician') && (
+        <EncounterEmailDialog
+          key={dialog}
+          kind={dialog}
+          patientId={patient.id}
+          noteId={note.id}
+          initialRecipient={dialog === 'avs' ? patient.email?.trim() : undefined}
+          patientDisplayName={patientName(patient)}
+          patientMrn={patient.mrn?.trim()}
+          visitDate={encounterDate(note.encounterDate)}
+          providerDisplayName={[provider, note.signatures?.at(-1)?.providerName].find(
+            (value): value is string =>
+              typeof value === 'string' &&
+              !!value.trim() &&
+              value !== '—' &&
+              value !== note.providerId,
+          )}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
       {(dialog === 'preview' || dialog === 'sign') && (
         <EncounterPreview
           patient={patient}

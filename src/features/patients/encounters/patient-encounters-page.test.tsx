@@ -15,6 +15,7 @@ import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth-store'
 import type { RpmNote, RpmNoteDetail } from '@/services/reading-services/rpm-note-service'
 import { PatientEncountersPage } from './patient-encounters-page'
+import { type RpmEmailDraft, type RpmEmailDraftIdentity } from './encounter-email-contract'
 import { readSectionFields, writeSectionFields } from './encounter-document'
 
 const { client } = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const patient = {
   organisationId: 'org-1',
   firstName: 'Sample',
   lastName: 'Patient',
+  email: 'sample@example.test',
   mrn: 'MRN-001',
   isActive: true,
 }
@@ -79,6 +81,7 @@ function setup(
     ...initialNote,
   }
   let listed = listNotes
+  const emailDrafts = new Map<RpmEmailDraftIdentity['type'], RpmEmailDraft>()
   const requests: InternalAxiosRequestConfig[] = []
   client.current = axios.create({
     adapter: async (config) => {
@@ -95,7 +98,21 @@ function setup(
           pageSize: 200,
           total: 2,
         }
-      else if (path === '/emr/rpm/patients/patient-1/notes') {
+      else if (path === '/emr/rpm/email-drafts') {
+        if (config.method === 'get') {
+          data = emailDrafts.get(config.params.type) ?? null
+        } else {
+          const fields = JSON.parse(config.data)
+          const draft: RpmEmailDraft = {
+            ...fields,
+            id: `draft-${fields.type}`,
+            status: 'DRAFT',
+            updatedAt: new Date().toISOString(),
+          }
+          emailDrafts.set(draft.type, draft)
+          data = draft
+        }
+      } else if (path === '/emr/rpm/patients/patient-1/notes') {
         await listReady
         data = { notes: listed }
       } else if (path === '/emr/rpm/notes/note-1' && config.method === 'delete') {
@@ -145,7 +162,7 @@ function setup(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { note, requests }
+  return { note, requests, emailDrafts }
 }
 
 it('keeps a single localized skeleton until the encounter list is ready', async () => {
@@ -171,6 +188,121 @@ it('shows the clinical note and section headings in Spanish', async () => {
   setup(['patients.read'])
   expect(await screen.findByRole('heading', { name: 'Nota clínica de RPM' })).toBeVisible()
   expect(screen.getByText('Evaluación')).toBeVisible()
+})
+
+it('opens signed-note emails, lets the user edit the draft, and sends the edited message', async () => {
+  const { emailDrafts, requests } = setup(['patients.read', 'patients.update'], true, 'SIGNED')
+  const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body))
+    if (payload.action === 'send') {
+      const saved = emailDrafts.get('patientSummary')
+      if (!saved) throw new Error('Missing saved draft')
+      const draft = { ...saved, status: 'EMAIL_SENT' as const }
+      emailDrafts.set('patientSummary', draft)
+      return Response.json({ draft })
+    }
+    return Response.json({
+      subject:
+        payload.kind === 'avs'
+          ? 'Visit summary from RPM'
+          : 'RPM Summary for Sample Patient - MRN-001',
+      body: '**Original draft.**',
+    })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'After Visit Summary' }))
+  const composer = await screen.findByRole('dialog', { name: 'After Visit Summary' })
+  expect(within(composer).getByRole('textbox', { name: 'Recipient' })).toHaveValue(
+    'sample@example.test',
+  )
+  expect(within(composer).getByRole('button', { name: 'Send email' })).toBeDisabled()
+  expect(fetchMock).not.toHaveBeenCalled()
+  const generateAvs = within(composer).getByRole('button', { name: 'Generate draft with AI' })
+  await waitFor(() => expect(generateAvs).toBeEnabled())
+  await user.click(generateAvs)
+  const preview = await within(composer).findByTitle('Email preview')
+  expect(preview.getAttribute('srcdoc')).toContain('<strong>Original draft.</strong>')
+  expect(preview.getAttribute('srcdoc')).toContain('<strong>Example Provider</strong>')
+  expect(preview.getAttribute('srcdoc')).toContain('<strong>MRN:</strong> MRN-001')
+  await user.click(within(composer).getByRole('button', { name: 'Edit email' }))
+  const message = within(composer).getByRole('textbox', { name: 'Email message' })
+  expect((message as HTMLTextAreaElement).value).toContain(
+    '**Original draft.**\n\nRegards,\n**Example Provider**',
+  )
+  await user.clear(message)
+  await user.type(message, 'Reviewed message.')
+  expect(within(composer).getByRole('button', { name: 'Send email' })).toBeDisabled()
+  await user.click(within(composer).getByRole('button', { name: 'Save draft' }))
+  await waitFor(() =>
+    expect(within(composer).getByRole('button', { name: 'Send email' })).toBeEnabled(),
+  )
+  await user.type(within(composer).getByRole('textbox', { name: 'Email message' }), ' Updated.')
+  await user.click(within(composer).getByRole('button', { name: 'Update draft' }))
+  await waitFor(() =>
+    expect(within(composer).getByRole('button', { name: 'Send email' })).toBeEnabled(),
+  )
+  expect(
+    requests.find((req) => req.url === '/emr/rpm/email-drafts' && req.method === 'put'),
+  ).toBeTruthy()
+  await user.click(within(composer).getByRole('button', { name: 'Send email' }))
+  const confirmation = await screen.findByRole('dialog', { name: 'Confirm email send' })
+  expect(within(confirmation).getByText('sample@example.test')).toBeVisible()
+  expect(
+    fetchMock.mock.calls.some(([, init]) => JSON.parse(String(init.body)).action === 'send'),
+  ).toBe(false)
+  await user.click(within(confirmation).getByRole('button', { name: 'Confirm send' }))
+  expect(await within(composer).findByText('Email Sent')).toBeVisible()
+  expect(within(composer).queryByRole('button', { name: 'Send email' })).not.toBeInTheDocument()
+  expect(within(composer).queryByRole('button', { name: 'Update draft' })).not.toBeInTheDocument()
+  const sent = fetchMock.mock.calls.find(
+    ([, init]) => JSON.parse(String(init.body)).action === 'send',
+  )
+  expect(JSON.parse(String(sent?.[1].body ?? '{}'))).toMatchObject({
+    action: 'send',
+    kind: 'avs',
+    noteId: 'note-1',
+    draftId: 'draft-patientSummary',
+    updatedAt: emailDrafts.get('patientSummary')?.updatedAt,
+  })
+  await waitFor(() =>
+    expect(within(composer).getAllByRole('button', { name: 'Close' }).at(-1)).toBeEnabled(),
+  )
+  await user.click(within(composer).getAllByRole('button', { name: 'Close' }).at(-1)!)
+  await user.click(screen.getByRole('button', { name: 'Physician summary' }))
+  const physician = await screen.findByRole('dialog', { name: 'Physician summary' })
+  expect(within(physician).getByRole('textbox', { name: 'Recipient' })).toHaveValue('')
+  const savePhysician = within(physician).getByRole('button', { name: 'Save draft' })
+  await waitFor(() => expect(savePhysician).toBeEnabled())
+  await user.click(savePhysician)
+  const generatePhysician = within(physician).getByRole('button', {
+    name: 'Generate draft with AI',
+  })
+  await waitFor(() => expect(generatePhysician).toBeEnabled())
+  expect(emailDrafts.get('physicianSummary')).toMatchObject({
+    recipient: null,
+    emailSubject: null,
+    emailBody: null,
+    status: 'DRAFT',
+  })
+  expect(within(physician).getByRole('button', { name: 'Send email' })).toBeDisabled()
+  await user.click(generatePhysician)
+  await user.click(await within(physician).findByRole('button', { name: 'Edit email' }))
+  expect(within(physician).getByRole('textbox', { name: 'Email subject' })).toHaveValue(
+    'RPM Summary for Sample Patient - MRN-001',
+  )
+  const letter = within(physician).getByRole<HTMLTextAreaElement>('textbox', {
+    name: 'Email message',
+  })
+  expect(letter.value).toContain('**Patient:** Sample Patient')
+  expect(letter.value).toContain('**MRN:** MRN-001')
+})
+
+it('keeps both email actions hidden on completed notes until they are signed', async () => {
+  setup(['patients.read', 'patients.update'], true, 'COMPLETED')
+  await screen.findByRole('button', { name: 'Sign note' })
+  expect(screen.queryByRole('button', { name: 'After Visit Summary' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Physician summary' })).not.toBeInTheDocument()
 })
 
 it('creates a draft from the encounter list and opens the new note', async () => {

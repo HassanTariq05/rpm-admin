@@ -11,6 +11,7 @@ export const rpmNoteSchema = z.object({
   patientId: z.string().min(1),
   organisationId: z.string().min(1),
   providerId: z.string().nullish(),
+  providerName: z.string().nullish(),
   encounterDate: z.iso.datetime({ offset: true }),
   status: z.enum(['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'SIGNED', 'AMENDED']),
   signedAt: z.string().nullish(),

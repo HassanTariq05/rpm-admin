@@ -8,7 +8,14 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    reportAiVite(loadEnv(mode, process.cwd(), ['OPENAI_', 'VITE_API_BASE_URL'])),
+    reportAiVite(
+      loadEnv(mode, process.cwd(), [
+        'OPENAI_',
+        'VITE_API_BASE_URL',
+        'RESEND_API_KEY',
+        'RPM_EMAIL_FROM',
+      ]),
+    ),
   ],
   resolve: {
     alias: {

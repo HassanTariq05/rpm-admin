@@ -123,6 +123,13 @@
 .app-dialog.modal__dialog.encounter-dialog--preview {
   --encounter-dialog-width: 64rem;
 }
+.app-dialog.modal__dialog.encounter-dialog--email {
+  --encounter-dialog-width: 100rem;
+  --dialog-icon-size: 30px;
+  width: min(var(--encounter-dialog-width), calc(100dvw - 1.5rem));
+  height: 90dvh;
+  padding: 0 clamp(0.75rem, 1.5vw, 1.25rem);
+}
 .app-dialog.modal__dialog.encounter-dialog--confirmation {
   --encounter-dialog-width: 36rem;
 }
@@ -156,8 +163,95 @@
   background: var(--surface-secondary);
 }
 @media (min-width: 640px) {
-  .app-dialog.modal__dialog.encounter-dialog {
+  .app-dialog.modal__dialog.encounter-dialog:not(.encounter-dialog--email) {
     width: min(var(--encounter-dialog-width), calc(100dvw - 5rem));
+  }
+}
+
+.app-dialog.modal__dialog.encounter-dialog--email .modal__header {
+  padding-block: 0.375rem;
+}
+.app-dialog.modal__dialog.encounter-dialog--email:has([data-slot='modal-header-actions'])
+  .modal__header {
+  padding-inline-end: 8.75rem !important;
+}
+.encounter-dialog--email .modal__close-trigger,
+.encounter-dialog--email [data-slot='modal-header-actions'] {
+  inset-block-start: 0.375rem;
+}
+.app-dialog.modal__dialog.encounter-dialog--email .modal__body {
+  display: flex;
+  margin-block-start: 0;
+  padding-block: 0.5rem;
+  overflow-x: hidden;
+}
+.app-dialog.modal__dialog.encounter-dialog--email .modal__footer {
+  margin-block-start: 0;
+  padding-block: 0.375rem;
+}
+.encounter-email-layout {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 4fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.encounter-email-envelope,
+.encounter-email-message {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.encounter-email-envelope {
+  overflow-y: auto;
+  background: var(--surface-secondary);
+}
+.encounter-email-editor,
+.encounter-email-preview,
+.encounter-email-generating,
+.encounter-email-editor textarea {
+  flex: 1;
+  min-height: 0;
+}
+.encounter-email-editor {
+  display: flex;
+  flex-direction: column;
+}
+.encounter-email-preview {
+  display: block;
+  width: 100%;
+}
+.encounter-email-editor textarea {
+  overflow-y: auto;
+}
+.encounter-email-generating {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow: auto;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--surface-secondary);
+}
+@media (max-width: 767px) {
+  .encounter-email-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(14rem, 1fr);
+    gap: 0.5rem;
+  }
+  .encounter-email-message,
+  .encounter-email-envelope {
+    padding: 0.5rem;
+  }
+  .encounter-dialog--email .modal__footer > :first-child {
+    flex-basis: 100%;
   }
 }
 
